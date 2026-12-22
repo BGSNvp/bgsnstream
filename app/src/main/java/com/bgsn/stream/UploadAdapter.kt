@@ -14,6 +14,7 @@ class UploadAdapter(private val max: Int, private val min: Int, private val appl
     private var bad = 0
     private var good = 0
     private var failedAt = max
+    private var cooling = false
     private var sinceFail = 0
 
     fun onStats(r: StreamingStatsReport) {
@@ -22,13 +23,14 @@ class UploadAdapter(private val max: Int, private val min: Int, private val appl
             if (++bad >= 3) {
                 bad = 0
                 failedAt = target
+                cooling = true
                 sinceFail = 0
                 set(maxOf(min, (target * 0.8).toInt()))
             }
         } else {
             bad = 0
-            if (++sinceFail >= 60) failedAt = max
-            val cap = if (failedAt >= max) max else maxOf(min, (failedAt * 0.9).toInt())
+            if (++sinceFail >= 60) cooling = false
+            val cap = if (cooling) maxOf(min, (failedAt * 0.9).toInt()) else max
             if (++good >= 5 && target < cap) {
                 good = 0
                 set(minOf(cap, (target * 1.1).toInt()))
@@ -39,7 +41,7 @@ class UploadAdapter(private val max: Int, private val min: Int, private val appl
     fun reset() {
         bad = 0
         good = 0
-        failedAt = max
+        cooling = false
         sinceFail = 0
         target = max
         apply(max)
