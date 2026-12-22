@@ -402,7 +402,7 @@ class MainActivity : Activity(), ConnectChecker {
         val s = stream ?: return
         if (s.isStreaming) return
         val maxBps = prefs.kbps * 1000
-        bitrateAdapter = UploadAdapter(maxBps + AUDIO_BPS, 1_500_000) { s.setVideoBitrateOnFly(it - AUDIO_BPS) }
+        bitrateAdapter = UploadAdapter(maxBps + AUDIO_BPS, 1_000_000) { s.setVideoBitrateOnFly(it - AUDIO_BPS) }
         connected = false
         wentLive = false
         uploadText = ""
