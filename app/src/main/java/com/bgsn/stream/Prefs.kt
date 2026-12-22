@@ -42,6 +42,17 @@ class Prefs(private val ctx: Context) {
     var showBanner: Boolean get() = p.getBoolean("showBanner", true); set(v) = put("showBanner", v)
     var showTickers: Boolean get() = p.getBoolean("showTickers", true); set(v) = put("showTickers", v)
 
+    /** Overlay video: where it paused (ms) and its width in the 1920x1080 picture */
+    var videoPosMs: Int get() = p.getInt("videoPosMs", 0); set(v) = put("videoPosMs", v)
+    var videoW: Int get() = p.getInt("videoW", 1280); set(v) = put("videoW", v)
+    /** GameChanger scorebug only (the BGSN scorebug is placed by its controller): size in %, move in 1920x1080 pixels */
+    var gcScale: Int get() = p.getInt("gcScale", 100); set(v) = put("gcScale", v)
+    var gcX: Int get() = p.getInt("gcX", 0); set(v) = put("gcX", v)
+    var gcY: Int get() = p.getInt("gcY", 0); set(v) = put("gcY", v)
+
+    val videoDir: File get() = File(ctx.filesDir, "video").apply { mkdirs() }
+    fun video(): File? = videoDir.listFiles()?.firstOrNull { it.isFile }
+
     val bannerDir: File get() = File(ctx.filesDir, "banners").apply { mkdirs() }
     fun banners(): List<File> = bannerDir.listFiles()?.filter { it.isFile }?.sortedBy { it.name } ?: emptyList()
 
@@ -57,12 +68,16 @@ class Prefs(private val ctx: Context) {
     }
 
     /** Settings for the banner + ticker page (assets/frame.html) */
-    fun frameConfig(): String = JSONObject()
+    fun frameConfig(videoOn: Boolean = false): String = JSONObject()
         .put("game", game)
         .put("tickers", showTickers)
         .put("banner", showBanner)
         .put("bannerSec", bannerSec)
         .put("banners", JSONArray(banners().map { "/banners/${it.name}?v=${it.lastModified()}" }))
+        .put("video", videoOn)
+        .put("videoSrc", video()?.let { "/video/${it.name}?v=${it.lastModified()}" } ?: "")
+        .put("videoPos", videoPosMs / 1000.0)
+        .put("videoW", videoW)
         .toString()
 
     companion object {

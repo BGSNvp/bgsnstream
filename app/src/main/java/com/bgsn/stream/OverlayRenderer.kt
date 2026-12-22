@@ -3,6 +3,7 @@ package com.bgsn.stream
 import android.graphics.BlendMode
 import android.graphics.Color
 import android.graphics.HardwareRenderer
+import android.graphics.Matrix
 import android.graphics.RenderNode
 import android.view.Choreographer
 import android.view.Surface
@@ -20,6 +21,8 @@ class OverlayRenderer(private val w: Int, private val h: Int) : Choreographer.Fr
 
     /** Layers drawn bottom to top; a layer is skipped while its flag returns false. */
     var layers: List<Pair<View, () -> Boolean>> = emptyList()
+    /** Optional size/move for one layer's picture, in 1920x1080 pixels */
+    var transform: (View) -> Matrix? = { null }
     var frames = 0L
         private set
 
@@ -51,7 +54,15 @@ class OverlayRenderer(private val w: Int, private val h: Int) : Choreographer.Fr
         val c = node.beginRecording(w, h)
         try {
             c.drawColor(Color.TRANSPARENT, BlendMode.CLEAR)
-            for ((v, on) in layers) if (on()) v.draw(c)
+            for ((v, on) in layers) if (on()) {
+                val m = transform(v)
+                if (m == null) v.draw(c) else {
+                    c.save()
+                    c.concat(m)
+                    v.draw(c)
+                    c.restore()
+                }
+            }
         } finally {
             node.endRecording()
         }

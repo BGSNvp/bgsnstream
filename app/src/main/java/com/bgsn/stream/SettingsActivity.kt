@@ -22,6 +22,7 @@ class SettingsActivity : Activity() {
     private lateinit var prefs: Prefs
     private lateinit var col: LinearLayout
     private lateinit var bannerList: TextView
+    private lateinit var videoText: TextView
     private lateinit var gcBox: LinearLayout
     private lateinit var accountBox: LinearLayout
     private lateinit var keyBox: LinearLayout
@@ -87,6 +88,13 @@ class SettingsActivity : Activity() {
         col.addView(gcBox)
         gcBox.addView(label("GameChanger scorebug link", 16f, Color.WHITE))
         gcBox.addView(makeField(prefs.gcUrl, "https://…", false) { prefs.gcUrl = it })
+        gcBox.addView(label("To size and move it: on the main screen, press and hold SCOREBUG.", 15f, Color.WHITE))
+        into(gcBox) {
+            row(bigButton("RESET SIZE AND SPOT", 15f) {
+                prefs.gcScale = 100; prefs.gcX = 0; prefs.gcY = 0
+                Toast.makeText(this, "GameChanger scorebug back to normal", Toast.LENGTH_SHORT).show()
+            })
+        }
         gcBox.visibility = if (prefs.bug == "gamechanger") View.VISIBLE else View.GONE
 
         section("SPONSOR BANNERS", "1920×112 GIFs across the top. With more than one, they take turns.")
@@ -109,6 +117,26 @@ class SettingsActivity : Activity() {
         choice(listOf("10" to "10", "15" to "15", "20" to "20", "30" to "30", "60" to "60"), prefs.bannerSec.toString()) { prefs.bannerSec = it.toInt() }
         showBanners()
 
+        section("OVERLAY VIDEO", "Plays in the middle, under the banner, tickers and scorebug, looping. VIDEO on the main screen turns it on and off, and it picks up where it stopped. While it's on, only the video's sound goes out.")
+        videoText = label("", 16f, Color.WHITE)
+        col.addView(videoText)
+        row(
+            bigButton("PICK VIDEO", 16f) {
+                startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "video/*"
+                }, PICK_VIDEO)
+            },
+            bigButton("REMOVE", 16f) {
+                prefs.videoDir.listFiles()?.forEach { it.delete() }
+                prefs.videoPosMs = 0
+                showVideo()
+            }
+        )
+        col.addView(label("Size", 16f, Color.WHITE))
+        choice(listOf("960" to "SMALL", "1280" to "MEDIUM", "1440" to "LARGE"), prefs.videoW.toString()) { prefs.videoW = it.toInt() }
+        showVideo()
+
         section("ANNOUNCER MIC", "Automatic uses a plugged-in headset or USB mic when there is one.")
         choice(listOf("auto" to "AUTOMATIC", "wired" to "HEADSET JACK", "usb" to "USB MIC", "builtin" to "PHONE MIC"), prefs.mic) { prefs.mic = it }
 
@@ -130,6 +158,10 @@ class SettingsActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (yt.onActivityResult(requestCode, resultCode, data)) return
+        if (requestCode == PICK_VIDEO) {
+            data?.data?.takeIf { resultCode == RESULT_OK }?.let { addVideo(it) }
+            return
+        }
         if (requestCode != PICK_GIFS || resultCode != RESULT_OK || data == null) return
         val uris = data.clipData?.let { c -> (0 until c.itemCount).map { c.getItemAt(it).uri } } ?: listOfNotNull(data.data)
         var n = prefs.banners().size
@@ -172,6 +204,36 @@ class SettingsActivity : Activity() {
                 }
             }.start()
         }
+    }
+
+    private fun addVideo(uri: android.net.Uri) {
+        videoText.text = "Copying video…"
+        val ext = when (contentResolver.getType(uri)) {
+            "video/webm" -> "webm"
+            "video/quicktime" -> "mov"
+            "video/x-matroska" -> "mkv"
+            "video/3gpp" -> "3gp"
+            else -> "mp4"
+        }
+        Thread {
+            val tmp = java.io.File(cacheDir, "video.part")
+            val ok = try {
+                contentResolver.openInputStream(uri)!!.use { i -> tmp.outputStream().use { i.copyTo(it) } }
+                prefs.videoDir.listFiles()?.forEach { it.delete() }
+                tmp.renameTo(java.io.File(prefs.videoDir, "overlay_${System.currentTimeMillis() % 100000}.$ext"))
+            } catch (e: Exception) { false }
+            tmp.delete()
+            runOnUiThread {
+                if (ok) prefs.videoPosMs = 0
+                else Toast.makeText(this, "That video couldn't be added", Toast.LENGTH_LONG).show()
+                showVideo()
+            }
+        }.start()
+    }
+
+    private fun showVideo() {
+        val f = prefs.video()
+        videoText.text = if (f == null) "No video yet" else String.format(java.util.Locale.US, "Video added (%.0f MB)", f.length() / 1_000_000.0)
     }
 
     private fun showBanners() {
@@ -244,5 +306,8 @@ class SettingsActivity : Activity() {
         return f
     }
 
-    companion object { const val PICK_GIFS = 7 }
+    companion object {
+        const val PICK_GIFS = 7
+        const val PICK_VIDEO = 8
+    }
 }

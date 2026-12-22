@@ -13,6 +13,9 @@
   /* Sponsor banner: 1920x112 GIF across the top */
   #banner { position: absolute; left: 0; top: 0; width: 1920px; height: 112px; display: none; }
   #banner.on { display: block; }
+  /* Overlay video: centered, under the banner, tickers and scorebug */
+  #vid { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 1280px; height: 720px; object-fit: contain; display: none; background: transparent; }
+  #vid.on { display: block; }
   #tickers { display: none; }
   #tickers.on { display: block; }
   /* ─── Two bottom tickers (same look and controls as the football overlay) ─── */
@@ -48,6 +51,7 @@
 </style>
 </head>
 <body>
+<video id="vid" muted playsinline preload="auto"></video>
 <img id="banner" alt="">
 <div id="tickers">
 <div class="ticker" id="tickerBar"><div class="ticker-label"><span>BGSN</span></div><div class="ticker-content"><div class="ticker-scroll" id="tickerScroll"></div></div></div>
@@ -171,8 +175,35 @@
     img.src = list[0]; img.classList.add('on');
     if (list.length > 1) bTimer = setInterval(() => { bIdx = (bIdx + 1) % list.length; img.src = list[bIdx]; }, Math.max(3, Number(cfg.bannerSec) || 15) * 1000);
   }
+  // Overlay video (always muted here): the app plays its sound in step with these reports
+  const vid = $('vid'), tell = (f, ...a) => { try { window.BGSN && window.BGSN[f](...a); } catch (e) {} };
+  let vOn = false, vSrc = '';
+  function showVideo() {
+    const w = Math.max(320, Math.min(1920, Number(cfg.videoW) || 1280));
+    vid.style.width = w + 'px'; vid.style.height = Math.round(w * 9 / 16) + 'px';
+    const on = !!(cfg.video && cfg.videoSrc);
+    if (on && !vOn) {
+      vOn = true;
+      if (cfg.videoSrc !== vSrc) { vSrc = cfg.videoSrc; vid.src = vSrc; vid.currentTime = Number(cfg.videoPos) || 0; }
+      vid.classList.add('on');
+      vid.play().catch(() => tell('videoFailed'));
+    } else if (!on && vOn) {
+      vOn = false;
+      vid.pause();
+      vid.classList.remove('on');
+      tell('videoPaused', vid.currentTime || 0);
+    }
+  }
+  vid.muted = true;
+  vid.addEventListener('playing', () => { if (vOn) tell('videoPlaying', vid.currentTime); });
+  vid.addEventListener('waiting', () => { if (vOn) tell('videoWaiting'); });
+  vid.addEventListener('ended', () => { if (vOn) { vid.currentTime = 0; vid.play().catch(() => {}); } });
+  vid.addEventListener('error', () => { if (vOn) tell('videoFailed'); });
+  setInterval(() => { if (vOn && !vid.paused) tell('videoTime', vid.currentTime); }, 2000);
+
   window.bgsnSet = c => {
     cfg = c || {};
+    showVideo();
     $('tickers').classList.toggle('on', !!cfg.tickers);
     watch(cfg.game);
     showBanners();
