@@ -45,7 +45,6 @@ import com.pedro.encoder.input.gl.render.filters.`object`.SurfaceFilterRender
 import com.pedro.encoder.input.sources.audio.MicrophoneSource
 import com.pedro.encoder.input.sources.video.Camera2Source
 import com.pedro.library.generic.GenericStream
-import com.pedro.library.util.QueueAwareBitrateAdapter
 import java.util.Locale
 
 class MainActivity : Activity(), ConnectChecker {
@@ -68,7 +67,7 @@ class MainActivity : Activity(), ConnectChecker {
     private val renderer = OverlayRenderer(W, H)
     private var stream: GenericStream? = null
     private var preparedKbps = 0
-    private var bitrateAdapter: QueueAwareBitrateAdapter? = null
+    private var bitrateAdapter: UploadAdapter? = null
     private var liveSince = 0L
     private var connected = false
     private var wentLive = false
@@ -403,7 +402,7 @@ class MainActivity : Activity(), ConnectChecker {
         val s = stream ?: return
         if (s.isStreaming) return
         val maxBps = prefs.kbps * 1000
-        bitrateAdapter = QueueAwareBitrateAdapter(maxBps + AUDIO_BPS, 1_000_000) { s.setVideoBitrateOnFly(it - AUDIO_BPS) }
+        bitrateAdapter = UploadAdapter(maxBps + AUDIO_BPS, 1_500_000) { s.setVideoBitrateOnFly(it - AUDIO_BPS) }
         connected = false
         wentLive = false
         uploadText = ""
@@ -535,9 +534,12 @@ class MainActivity : Activity(), ConnectChecker {
     override fun onAuthSuccess() {}
 
     override fun onStreamingStats(report: StreamingStatsReport) = runOnUiThread {
-        bitrateAdapter?.onStreamingStats(report)
+        val adapter = bitrateAdapter ?: return@runOnUiThread
+        adapter.onStats(report)
         val mbps = report.smoothedBitrate / 1_000_000f
-        uploadText = String.format(Locale.US, "Upload %.1f Mbps", mbps) + if (mbps < 2.5f && connected) " — WEAK" else ""
+        val lowered = adapter.target < (prefs.kbps * 1000 + AUDIO_BPS) * 0.95
+        uploadText = String.format(Locale.US, "Upload %.1f of %.1f Mbps", mbps, adapter.target / 1_000_000f) +
+            if (lowered && connected) " — WEAK" else ""
     }
 
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
