@@ -4,6 +4,7 @@ import android.media.AudioFormat
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
+import com.pedro.common.TimeUtils
 import com.pedro.encoder.Frame
 import com.pedro.encoder.input.audio.GetMicrophoneData
 import com.pedro.encoder.input.sources.audio.AudioSource
@@ -98,7 +99,7 @@ class VideoAudioSource(private val file: File) : AudioSource() {
                 if (n > 0) positionUs += n / 2 * 1_000_000L / OUT_RATE
             }
             val now = System.nanoTime() / 1000
-            out.inputPCMData(Frame(bytes, 0, bytes.size, now))
+            out.inputPCMData(Frame(bytes, 0, bytes.size, TimeUtils.getCurrentTimeMicro()))
             next += chunkUs
             if (next < now - 200_000) next = now
             val sleepUs = next - System.nanoTime() / 1000
