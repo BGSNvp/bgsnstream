@@ -450,7 +450,8 @@ class MainActivity : Activity(), ConnectChecker {
     override fun onConnectionFailed(reason: String) = runOnUiThread {
         connected = false
         val s = stream ?: return@runOnUiThread
-        if (s.isStreaming && s.getStreamClient().reTry(5000, reason, null)) {
+        val retryable = !reason.contains("BadName", ignoreCase = true)
+        if (retryable && s.isStreaming && s.getStreamClient().reTry(5000, reason, null)) {
             uploadText = "Connection lost. Retrying…"
         } else {
             endStream()
