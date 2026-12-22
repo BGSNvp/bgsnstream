@@ -1,0 +1,248 @@
+package com.bgsn.stream
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.Intent
+import android.graphics.Color
+import android.os.Bundle
+import android.text.Editable
+import android.text.InputType
+import android.text.TextWatcher
+import android.util.TypedValue
+import android.view.View
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+
+/** One page with every setting. Everything saves as soon as it changes. */
+class SettingsActivity : Activity() {
+    private lateinit var prefs: Prefs
+    private lateinit var col: LinearLayout
+    private lateinit var bannerList: TextView
+    private lateinit var gcBox: LinearLayout
+    private lateinit var accountBox: LinearLayout
+    private lateinit var keyBox: LinearLayout
+    private lateinit var channelText: TextView
+    private lateinit var yt: YouTube
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        prefs = Prefs(this)
+        yt = YouTube(this)
+        col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(12), dp(18), dp(40))
+        }
+        setContentView(ScrollView(this).apply { setBackgroundColor(Color.BLACK); addView(col) })
+
+        val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        header.addView(label("SETTINGS", 26f, GOLD, true), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        header.addView(bigButton("DONE", 20f) { finish() }, LinearLayout.LayoutParams(dp(160), dp(56)))
+        col.addView(header)
+
+        section("YOUTUBE", "SIGN IN: GO LIVE makes the YouTube event for you. STREAM KEY: paste a key from YouTube Studio.")
+        choice(listOf("account" to "SIGN IN", "key" to "STREAM KEY"), prefs.ytMode) {
+            prefs.ytMode = it
+            showYtMode()
+        }
+        accountBox = group()
+        into(accountBox) {
+            channelText = label("", 17f, Color.WHITE, true)
+            col.addView(channelText)
+            row(bigButton("SIGN IN TO YOUTUBE", 16f) { signIn() })
+            showChannel()
+            col.addView(label("Event title", 16f, Color.WHITE))
+            field(prefs.ytTitle, "BGSN Live", secret = false, words = true) { prefs.ytTitle = it }
+            col.addView(label("Description (optional)", 16f, Color.WHITE))
+            field(prefs.ytDesc, "", secret = false, words = true) { prefs.ytDesc = it }
+            col.addView(label("Who can watch", 16f, Color.WHITE))
+            choice(listOf("public" to "PUBLIC", "unlisted" to "UNLISTED", "private" to "PRIVATE"), prefs.ytPrivacy) { prefs.ytPrivacy = it }
+            col.addView(label("Ads (only for channels in the YouTube Partner Program)", 16f, Color.WHITE))
+            choice(listOf("off" to "ADS OFF", "on" to "ADS ON"), if (prefs.ytAds) "on" else "off") { prefs.ytAds = it == "on" }
+        }
+        keyBox = group()
+        into(keyBox) {
+            col.addView(label("YouTube Studio → Go live → Stream → copy the Stream key.", 15f, Color.WHITE))
+            val key = field(prefs.streamKey, "Paste stream key", secret = true) { prefs.streamKey = it }
+            row(bigButton("SHOW / HIDE KEY", 15f) {
+                val hidden = key.inputType and InputType.TYPE_TEXT_VARIATION_PASSWORD != 0
+                key.inputType = InputType.TYPE_CLASS_TEXT or if (hidden) InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD else InputType.TYPE_TEXT_VARIATION_PASSWORD
+                key.setSelection(key.text.length)
+            })
+        }
+        showYtMode()
+
+        section("GAME", "Tickers come from this game's BGSN controller. The BGSN scorebug shows this game too.")
+        choice(listOf("baseball" to "BASEBALL", "softball" to "SOFTBALL", "basketball" to "BASKETBALL", "football" to "FOOTBALL"), prefs.game) { prefs.game = it }
+
+        section("SCOREBUG", "BGSN: scored from another phone with your BGSN controller. GameChanger: paste the scorebug overlay link.")
+        choice(listOf("bgsn" to "BGSN", "gamechanger" to "GAMECHANGER", "none" to "NONE"), prefs.bug) {
+            prefs.bug = it
+            gcBox.visibility = if (it == "gamechanger") View.VISIBLE else View.GONE
+        }
+        gcBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(gcBox)
+        gcBox.addView(label("GameChanger scorebug link", 16f, Color.WHITE))
+        gcBox.addView(makeField(prefs.gcUrl, "https://…", false) { prefs.gcUrl = it })
+        gcBox.visibility = if (prefs.bug == "gamechanger") View.VISIBLE else View.GONE
+
+        section("SPONSOR BANNERS", "1920×112 GIFs across the top. With more than one, they take turns.")
+        bannerList = label("", 16f, Color.WHITE)
+        col.addView(bannerList)
+        row(
+            bigButton("ADD GIFs", 16f) {
+                startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "image/*"
+                    putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                }, PICK_GIFS)
+            },
+            bigButton("REMOVE ALL", 16f) {
+                prefs.banners().forEach { it.delete() }
+                showBanners()
+            }
+        )
+        col.addView(label("Seconds each", 16f, Color.WHITE))
+        choice(listOf("10" to "10", "15" to "15", "20" to "20", "30" to "30", "60" to "60"), prefs.bannerSec.toString()) { prefs.bannerSec = it.toInt() }
+        showBanners()
+
+        section("ANNOUNCER MIC", "Automatic uses a plugged-in headset or USB mic when there is one.")
+        choice(listOf("auto" to "AUTOMATIC", "wired" to "HEADSET JACK", "usb" to "USB MIC", "builtin" to "PHONE MIC"), prefs.mic) { prefs.mic = it }
+
+        section("QUALITY", "Mbps at 30 fps. Pick 720p when the upload is under about 5 Mbps (test at fast.com). It drops by itself if the connection slows.")
+        choice(
+            listOf("720:2500" to "720p 2.5", "1080:4500" to "1080p 4.5", "1080:6000" to "1080p 6", "1080:8000" to "1080p 8"),
+            "${prefs.height}:${prefs.kbps}"
+        ) {
+            val (h, k) = it.split(":")
+            prefs.height = h.toInt()
+            prefs.kbps = k.toInt()
+        }
+
+        section("SERVER (ADVANCED)", "Leave this alone for YouTube.")
+        field(prefs.server, Prefs.YOUTUBE, secret = false) { prefs.server = it }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (yt.onActivityResult(requestCode, resultCode, data)) return
+        if (requestCode != PICK_GIFS || resultCode != RESULT_OK || data == null) return
+        val uris = data.clipData?.let { c -> (0 until c.itemCount).map { c.getItemAt(it).uri } } ?: listOfNotNull(data.data)
+        var n = prefs.banners().size
+        var failed = 0
+        for (uri in uris) {
+            try {
+                val ext = if (contentResolver.getType(uri) == "image/gif") "gif" else "img"
+                val out = java.io.File(prefs.bannerDir, String.format("banner_%03d_%d.%s", ++n, System.currentTimeMillis() % 100000, ext))
+                contentResolver.openInputStream(uri)!!.use { i -> out.outputStream().use { i.copyTo(it) } }
+            } catch (e: Exception) { failed++ }
+        }
+        if (failed > 0) Toast.makeText(this, "$failed file(s) couldn't be added", Toast.LENGTH_LONG).show()
+        showBanners()
+    }
+
+    private fun showYtMode() {
+        accountBox.visibility = if (prefs.ytMode == "account") View.VISIBLE else View.GONE
+        keyBox.visibility = if (prefs.ytMode == "key") View.VISIBLE else View.GONE
+    }
+
+    private fun showChannel() {
+        channelText.text = if (prefs.ytChannel.isEmpty()) "Not signed in yet" else "Signed in: ${prefs.ytChannel}"
+    }
+
+    private fun signIn() {
+        yt.token { token, error ->
+            if (token == null) {
+                AlertDialog.Builder(this).setTitle("YouTube sign-in").setMessage(error).setPositiveButton("OK", null).show()
+                return@token
+            }
+            Thread {
+                val name = try { YouTube.channelName(token) } catch (e: Exception) { null }
+                runOnUiThread {
+                    if (name.isNullOrEmpty()) {
+                        Toast.makeText(this, "Signed in, but no YouTube channel was found for this Google account", Toast.LENGTH_LONG).show()
+                    } else {
+                        prefs.ytChannel = name
+                        showChannel()
+                    }
+                }
+            }.start()
+        }
+    }
+
+    private fun showBanners() {
+        val list = prefs.banners()
+        bannerList.text = if (list.isEmpty()) "No banners yet" else "${list.size} banner(s) added"
+    }
+
+    // ───────── building blocks ─────────
+
+    private fun group() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }.also { col.addView(it) }
+
+    /** Adds what build() makes to box instead of the page */
+    private fun into(box: LinearLayout, build: () -> Unit) {
+        val page = col
+        col = box
+        build()
+        col = page
+    }
+
+    private fun section(title: String, note: String) {
+        col.addView(View(this), LinearLayout.LayoutParams(1, dp(18)))
+        col.addView(label(title, 20f, NEON, true))
+        col.addView(label(note, 15f, Color.WHITE))
+        col.addView(View(this), LinearLayout.LayoutParams(1, dp(6)))
+    }
+
+    private fun row(vararg views: View) {
+        val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        views.forEachIndexed { i, v ->
+            r.addView(v, LinearLayout.LayoutParams(0, dp(56), 1f).apply { if (i > 0) leftMargin = dp(10) })
+        }
+        col.addView(r, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
+    }
+
+    private fun choice(options: List<Pair<String, String>>, current: String, onPick: (String) -> Unit) {
+        val buttons = mutableListOf<Button>()
+        options.forEach { (value, text) ->
+            buttons += bigButton(text, 15f) {
+                onPick(value)
+                buttons.forEachIndexed { i, b -> b.setOn(options[i].first == value) }
+            }.apply { setOn(value == current) }
+        }
+        row(*buttons.toTypedArray())
+    }
+
+    private fun makeField(value: String, hint: String, secret: Boolean, words: Boolean = false, onChange: (String) -> Unit) = EditText(this).apply {
+        setText(value)
+        this.hint = hint
+        setHintTextColor(0xFF888899.toInt())
+        setTextColor(Color.WHITE)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+        isSingleLine = true
+        background = box(DARK, NEON)
+        setPadding(dp(12), dp(10), dp(12), dp(10))
+        inputType = InputType.TYPE_CLASS_TEXT or when {
+            secret -> InputType.TYPE_TEXT_VARIATION_PASSWORD
+            words -> InputType.TYPE_TEXT_FLAG_CAP_WORDS
+            else -> InputType.TYPE_TEXT_VARIATION_URI
+        }
+        addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: Editable?) = onChange(s.toString())
+        })
+    }
+
+    private fun field(value: String, hint: String, secret: Boolean, words: Boolean = false, onChange: (String) -> Unit): EditText {
+        val f = makeField(value, hint, secret, words, onChange)
+        col.addView(f, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(56)))
+        return f
+    }
+
+    companion object { const val PICK_GIFS = 7 }
+}
