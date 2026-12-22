@@ -137,7 +137,7 @@ class YouTube(private val activity: Activity) {
                     .put("scheduledStartTime", now(60_000)))
                 .put("status", JSONObject()
                     .put("privacyStatus", p.ytPrivacy)
-                    .put("selfDeclaredMadeForKids", p.ytKids))
+                    .put("selfDeclaredMadeForKids", false))
                 .put("contentDetails", JSONObject()
                     .put("enableAutoStart", true)
                     // Ended by the END button, so a dropped connection doesn't end the event

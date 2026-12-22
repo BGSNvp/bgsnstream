@@ -22,7 +22,6 @@ class Prefs(private val ctx: Context) {
     /** public | unlisted | private */
     var ytPrivacy: String get() = str("ytPrivacy", "unlisted"); set(v) = put("ytPrivacy", v)
     var ytAds: Boolean get() = p.getBoolean("ytAds", false); set(v) = put("ytAds", v)
-    var ytKids: Boolean get() = p.getBoolean("ytKids", false); set(v) = put("ytKids", v)
     var ytStreamId: String get() = str("ytStreamId", ""); set(v) = put("ytStreamId", v)
     /** The event the app made and hasn't ended yet */
     var ytBroadcastId: String get() = str("ytBroadcastId", ""); set(v) = put("ytBroadcastId", v)

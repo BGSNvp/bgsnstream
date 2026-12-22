@@ -4,7 +4,7 @@ BGSN Stream: Android app to livestream to YouTube with BGSN overlays
 ## YouTube sign-in (GO LIVE makes the event)
 
 In Settings → YouTube → SIGN IN, the app signs in to your channel and GO LIVE creates the live event
-(title, description, Public/Unlisted/Private, ads on/off, made for kids), streams to it, and END finishes it.
+(title, description, Public/Unlisted/Private, ads on/off; always not made for kids), streams to it, and END finishes it.
 STREAM KEY mode (paste a key) still works without any of this.
 
 One-time Google Cloud setup (https://console.cloud.google.com):

@@ -62,8 +62,6 @@ class SettingsActivity : Activity() {
             choice(listOf("public" to "PUBLIC", "unlisted" to "UNLISTED", "private" to "PRIVATE"), prefs.ytPrivacy) { prefs.ytPrivacy = it }
             col.addView(label("Ads (only for channels in the YouTube Partner Program)", 16f, Color.WHITE))
             choice(listOf("off" to "ADS OFF", "on" to "ADS ON"), if (prefs.ytAds) "on" else "off") { prefs.ytAds = it == "on" }
-            col.addView(label("Made for kids", 16f, Color.WHITE))
-            choice(listOf("no" to "NO", "yes" to "YES"), if (prefs.ytKids) "yes" else "no") { prefs.ytKids = it == "yes" }
         }
         keyBox = group()
         into(keyBox) {
