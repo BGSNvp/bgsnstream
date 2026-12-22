@@ -71,6 +71,7 @@ class MainActivity : Activity(), ConnectChecker {
     private var bitrateAdapter: QueueAwareBitrateAdapter? = null
     private var liveSince = 0L
     private var connected = false
+    private var wentLive = false
     private var uploadText = ""
     private var loadedBugUrl: String? = null
     private var surfaceReady = false
@@ -354,6 +355,7 @@ class MainActivity : Activity(), ConnectChecker {
         val maxBps = prefs.kbps * 1000
         bitrateAdapter = QueueAwareBitrateAdapter(maxBps + AUDIO_BPS, 1_000_000) { s.setVideoBitrateOnFly(it - AUDIO_BPS) }
         connected = false
+        wentLive = false
         uploadText = ""
         liveSince = SystemClock.elapsedRealtime()
         applyMic()
@@ -443,6 +445,7 @@ class MainActivity : Activity(), ConnectChecker {
 
     override fun onConnectionSuccess() = runOnUiThread {
         connected = true
+        wentLive = true
         bitrateAdapter?.reset()
         toast("You're live")
     }
@@ -450,7 +453,8 @@ class MainActivity : Activity(), ConnectChecker {
     override fun onConnectionFailed(reason: String) = runOnUiThread {
         connected = false
         val s = stream ?: return@runOnUiThread
-        val retryable = !reason.contains("BadName", ignoreCase = true)
+        // A bad name before ever going live is a wrong key; after a drop it can be our own old session
+        val retryable = wentLive || !reason.contains("BadName", ignoreCase = true)
         if (retryable && s.isStreaming && s.getStreamClient().reTry(5000, reason, null)) {
             uploadText = "Connection lost. Retrying…"
         } else {
