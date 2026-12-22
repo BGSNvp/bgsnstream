@@ -1,6 +1,7 @@
 package com.bgsn.stream
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.Identity
@@ -153,6 +154,26 @@ class YouTube(private val activity: Activity) {
                 throw e
             }
             return Event(id, url, setAds(token, id, p.ytAds))
+        }
+
+        /**
+         * Ends the app's YouTube event without any screen (also works while the app is closing).
+         * If it can't, the next GO LIVE ends it.
+         */
+        fun endEventLater(ctx: Context, p: Prefs) {
+            val id = p.ytBroadcastId.ifEmpty { return }
+            Identity.getAuthorizationClient(ctx.applicationContext).authorize(request())
+                .addOnSuccessListener { r ->
+                    val token = r.accessToken
+                    if (r.hasResolution() || token == null) return@addOnSuccessListener
+                    Thread {
+                        try {
+                            endEvent(token, id)
+                            if (p.ytBroadcastId == id) p.ytBroadcastId = ""
+                        } catch (_: Exception) {
+                        }
+                    }.start()
+                }
         }
 
         /** Ends a live event, or deletes it if it never went live */

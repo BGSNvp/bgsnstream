@@ -399,21 +399,6 @@ class MainActivity : Activity(), ConnectChecker {
         }
     }
 
-    /** Ends the YouTube event the app made, so it stops showing as live */
-    private fun finishYouTubeEvent() {
-        val id = prefs.ytBroadcastId.ifEmpty { return }
-        yt.token { token, _ ->
-            if (token != null) Thread {
-                try {
-                    YouTube.endEvent(token, id)
-                    if (prefs.ytBroadcastId == id) prefs.ytBroadcastId = ""
-                } catch (_: Exception) {
-                    // Tried again at the next GO LIVE
-                }
-            }.start()
-        }
-    }
-
     private fun startStreaming(url: String) {
         val s = stream ?: return
         if (s.isStreaming) return
@@ -434,7 +419,7 @@ class MainActivity : Activity(), ConnectChecker {
         connected = false
         uploadText = ""
         refreshButtons()
-        finishYouTubeEvent()
+        YouTube.endEventLater(this, prefs)
     }
 
     private fun alert(title: String, message: String?) {
@@ -508,7 +493,10 @@ class MainActivity : Activity(), ConnectChecker {
         ui.removeCallbacksAndMessages(null)
         renderer.stop()
         stream?.let {
-            if (it.isStreaming) it.stopStream()
+            if (it.isStreaming) {
+                it.stopStream()
+                YouTube.endEventLater(this, prefs)
+            }
             it.release()
         }
         frameWeb.destroy()
