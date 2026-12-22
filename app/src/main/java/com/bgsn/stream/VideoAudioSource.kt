@@ -144,10 +144,10 @@ class VideoAudioSource(private val file: File) : AudioSource() {
         frac = 0.0
         positionUs = us
         dropBeforeUs = us
-        val ex = extractor ?: return
-        val c = codec ?: return
-        ex.seekTo(us, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
-        runCatching { c.flush() }
+        // A fresh decoder instead of flush(): some AAC decoders lose their setup data when flushed early
+        closeDecoder()
+        try { openDecoder() } catch (_: Exception) { closeDecoder() }
+        extractor?.seekTo(us, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
         inputDone = false
         outputDone = false
     }
