@@ -213,18 +213,17 @@ class VideoAudioSource(private val file: File) : AudioSource() {
         val s = if (floatPcm) null else buf.asShortBuffer()
         fun at(i: Int, ch: Int) = if (f != null) f.get(i * srcChannels + ch) * 32767f else s!!.get(i * srcChannels + ch).toFloat()
         val ch = srcChannels
-        // More than stereo (5.1 order FL FR FC LFE BL BR): fold the center and back channels into left/right
-        val surround = ch >= 6
-        val gain = if (ch > 2) 1f / (1f + 0.707f + if (surround) 0.707f else 0f) else 1f
+        // More than stereo, in Android's channel order (3: FL FR FC, 4: FL FR BL BR, 5: FL FR FC BL BR,
+        // 6+: FL FR FC LFE BL BR ...): fold the center and back channels into left/right
+        val center = if (ch == 3 || ch >= 5) 2 else -1
+        val back = when { ch == 4 -> 2; ch == 5 -> 3; ch >= 6 -> 4; else -> -1 }
+        val gain = 1f / (1f + (if (center >= 0) 0.707f else 0f) + (if (back >= 0) 0.707f else 0f))
         for (i in 0 until frames) {
             if (ch == 1) { l[i] = at(i, 0); r[i] = l[i]; continue }
             var a = at(i, 0)
             var b = at(i, 1)
-            if (ch > 2) {
-                val c = 0.707f * at(i, 2)
-                a += c; b += c
-                if (surround) { a += 0.707f * at(i, 4); b += 0.707f * at(i, 5) }
-            }
+            if (center >= 0) { val c = 0.707f * at(i, center); a += c; b += c }
+            if (back >= 0) { a += 0.707f * at(i, back); b += 0.707f * at(i, back + 1) }
             l[i] = a * gain
             r[i] = b * gain
         }
