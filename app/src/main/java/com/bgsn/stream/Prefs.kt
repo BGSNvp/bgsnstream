@@ -53,6 +53,6 @@ class Prefs(private val ctx: Context) {
         .toString()
 
     companion object {
-        const val YOUTUBE = "rtmp://a.rtmp.youtube.com/live2"
+        const val YOUTUBE = "rtmps://a.rtmps.youtube.com:443/live2"
     }
 }
