@@ -122,7 +122,8 @@ class YouTube(private val activity: Activity) {
                 .put("snippet", JSONObject()
                     .put("title", title)
                     .put("description", p.ytDesc.replace(Regex("[<>]"), "").take(5000))
-                    .put("scheduledStartTime", now()))
+                    // YouTube wants a start time in the future; auto start still goes live as soon as video arrives
+                    .put("scheduledStartTime", now(60_000)))
                 .put("status", JSONObject()
                     .put("privacyStatus", p.ytPrivacy)
                     .put("selfDeclaredMadeForKids", p.ytKids))
@@ -189,7 +190,7 @@ class YouTube(private val activity: Activity) {
             }
         }
 
-        private fun now(): String = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US)
-            .apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date())
+        private fun now(plusMs: Long = 0): String = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US)
+            .apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date(System.currentTimeMillis() + plusMs))
     }
 }
