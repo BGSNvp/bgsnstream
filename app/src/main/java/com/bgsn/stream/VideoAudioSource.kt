@@ -209,18 +209,24 @@ class VideoAudioSource(private val file: File) : AudioSource() {
     private fun add(buf: java.nio.ByteBuffer, frames: Int) {
         val l = FloatArray(frames)
         val r = FloatArray(frames)
-        if (floatPcm) {
-            val f = buf.asFloatBuffer()
-            for (i in 0 until frames) {
-                l[i] = f.get(i * srcChannels) * 32767f
-                r[i] = if (srcChannels > 1) f.get(i * srcChannels + 1) * 32767f else l[i]
+        val f = if (floatPcm) buf.asFloatBuffer() else null
+        val s = if (floatPcm) null else buf.asShortBuffer()
+        fun at(i: Int, ch: Int) = if (f != null) f.get(i * srcChannels + ch) * 32767f else s!!.get(i * srcChannels + ch).toFloat()
+        val ch = srcChannels
+        // More than stereo (5.1 order FL FR FC LFE BL BR): fold the center and back channels into left/right
+        val surround = ch >= 6
+        val gain = if (ch > 2) 1f / (1f + 0.707f + if (surround) 0.707f else 0f) else 1f
+        for (i in 0 until frames) {
+            if (ch == 1) { l[i] = at(i, 0); r[i] = l[i]; continue }
+            var a = at(i, 0)
+            var b = at(i, 1)
+            if (ch > 2) {
+                val c = 0.707f * at(i, 2)
+                a += c; b += c
+                if (surround) { a += 0.707f * at(i, 4); b += 0.707f * at(i, 5) }
             }
-        } else {
-            val s = buf.asShortBuffer()
-            for (i in 0 until frames) {
-                l[i] = s.get(i * srcChannels).toFloat()
-                r[i] = if (srcChannels > 1) s.get(i * srcChannels + 1).toFloat() else l[i]
-            }
+            l[i] = a * gain
+            r[i] = b * gain
         }
         if (!primed) {
             prevL = l.firstOrNull() ?: 0f
