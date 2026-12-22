@@ -9,6 +9,7 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.Matrix
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.net.Uri
@@ -62,6 +63,8 @@ class MainActivity : Activity(), ConnectChecker {
     private lateinit var bannerBtn: Button
     private lateinit var tickerBtn: Button
     private lateinit var micBtn: Button
+    private lateinit var videoBtn: Button
+    private var adjustPanel: View? = null
 
     private val ui = Handler(Looper.getMainLooper())
     private val renderer = OverlayRenderer(W, H)
@@ -77,6 +80,10 @@ class MainActivity : Activity(), ConnectChecker {
     private var prepared = false
     private var starting = false
     private lateinit var yt: YouTube
+    @Volatile private var videoOn = false
+    private var videoSound: VideoAudioSource? = null
+    private var micMuted = false
+    @Volatile private var gcMatrix: Matrix? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -105,6 +112,8 @@ class MainActivity : Activity(), ConnectChecker {
         layers.addView(frameWeb, FrameLayout.LayoutParams(W, H))
         layers.addView(bugWeb, FrameLayout.LayoutParams(W, H))
         renderer.layers = listOf(frameWeb to { true }, bugWeb to { prefs.showBug && loadedBugUrl != null })
+        renderer.transform = { v -> if (v === bugWeb) gcMatrix else null }
+        updateGcMatrix()
 
         preview = SurfaceView(this)
         root.addView(preview, FrameLayout.LayoutParams(1, 1))
@@ -134,9 +143,16 @@ class MainActivity : Activity(), ConnectChecker {
         bugBtn = bigButton("SCOREBUG", 15f) { prefs.showBug = !prefs.showBug; refreshButtons() }
         bannerBtn = bigButton("BANNER", 15f) { prefs.showBanner = !prefs.showBanner; pushFrameConfig(); refreshButtons() }
         tickerBtn = bigButton("TICKERS", 15f) { prefs.showTickers = !prefs.showTickers; pushFrameConfig(); refreshButtons() }
+        bugBtn.setOnLongClickListener { showAdjust(); true }
         micBtn = bigButton("MIC ON", 15f) { toggleMute() }
+        videoBtn = bigButton("VIDEO", 15f) { toggleVideo() }
         val settingsBtn = bigButton("SETTINGS", 15f) {
-            if (stream?.isStreaming == true) toast("End the stream to change settings") else startActivity(Intent(this, SettingsActivity::class.java))
+            if (stream?.isStreaming == true) toast("End the stream to change settings")
+            else {
+                if (videoOn) toggleVideo()
+                hideAdjust()
+                startActivity(Intent(this, SettingsActivity::class.java))
+            }
         }
         fun gap() = View(this)
         val fill = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
@@ -144,7 +160,7 @@ class MainActivity : Activity(), ConnectChecker {
         panel.addView(infoText)
         panel.addView(gap(), LinearLayout.LayoutParams(1, dp(8)))
         panel.addView(liveBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 2f))
-        for (b in listOf(bugBtn, bannerBtn, tickerBtn, micBtn, settingsBtn)) {
+        for (b in listOf(bugBtn, bannerBtn, tickerBtn, videoBtn, micBtn, settingsBtn)) {
             panel.addView(gap(), LinearLayout.LayoutParams(1, dp(6)))
             panel.addView(b, LinearLayout.LayoutParams(fill))
         }
@@ -185,9 +201,10 @@ class MainActivity : Activity(), ConnectChecker {
         bugBtn.setOn(prefs.showBug && prefs.bug != "none")
         bannerBtn.setOn(prefs.showBanner && prefs.banners().isNotEmpty())
         tickerBtn.setOn(prefs.showTickers)
-        val muted = (stream?.audioSource as? MicrophoneSource)?.isMuted() == true
-        micBtn.text = if (muted) "MIC MUTED" else "MIC ON"
-        micBtn.setOn(!muted)
+        videoBtn.text = if (videoOn) "VIDEO ON" else "VIDEO"
+        videoBtn.setOn(videoOn)
+        micBtn.text = if (videoOn) "MIC OFF: VIDEO" else if (micMuted) "MIC MUTED" else "MIC ON"
+        micBtn.setOn(!videoOn && !micMuted)
         val live = stream?.isStreaming == true
         liveBtn.text = if (live) "END" else if (starting) "STARTING…" else "GO LIVE"
         liveBtn.background = box(if (live) RED else if (starting) GOLD else GREEN, Color.WHITE, 14)
@@ -237,11 +254,30 @@ class MainActivity : Activity(), ConnectChecker {
             .addPathHandler("/banners/", WebViewAssetLoader.InternalStoragePathHandler(this, prefs.bannerDir))
             .build()
         frameWeb.addJavascriptInterface(object {
-            @JavascriptInterface fun config(): String = prefs.frameConfig()
+            @JavascriptInterface fun config(): String = prefs.frameConfig(videoOn)
+            @JavascriptInterface fun videoPlaying(t: Double) = runOnUiThread { if (videoOn) videoSound?.playFrom((t * 1e6).toLong()) }
+            @JavascriptInterface fun videoWaiting() = runOnUiThread { videoSound?.hold() }
+            @JavascriptInterface fun videoTime(t: Double) = runOnUiThread {
+                prefs.videoPosMs = (t * 1000).toInt()
+                val a = videoSound ?: return@runOnUiThread
+                if (videoOn && kotlin.math.abs(a.positionUs - t * 1e6) > 250_000) a.playFrom((t * 1e6).toLong())
+            }
+            @JavascriptInterface fun videoPaused(t: Double) = runOnUiThread { prefs.videoPosMs = (t * 1000).toInt() }
+            @JavascriptInterface fun videoFailed() = runOnUiThread {
+                if (videoOn) {
+                    toggleVideo()
+                    toast("This phone can't play that video. Try an MP4 (H.264) file.")
+                }
+            }
         }, "BGSN")
         frameWeb.webViewClient = object : WebViewClient() {
-            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
-                assets.shouldInterceptRequest(request.url)
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                val u = request.url
+                if (u.host == "appassets.androidplatform.net" && u.path?.startsWith("/video/") == true) {
+                    return prefs.video()?.let { VideoFile.response(it, request) }
+                }
+                return assets.shouldInterceptRequest(u)
+            }
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
                 if (request.isForMainFrame) retryLater(view, FRAME_URL)
             }
@@ -276,7 +312,79 @@ class MainActivity : Activity(), ConnectChecker {
     }
 
     private fun pushFrameConfig() {
-        frameWeb.evaluateJavascript("window.bgsnSet && window.bgsnSet(${prefs.frameConfig()})", null)
+        frameWeb.evaluateJavascript("window.bgsnSet && window.bgsnSet(${prefs.frameConfig(videoOn)})", null)
+    }
+
+    // ───────────────────────── Overlay video ─────────────────────────
+
+    /** ON: show the video and send only its sound. OFF: pause it (it resumes there) and go back to the mic. */
+    private fun toggleVideo() {
+        if (!videoOn) {
+            val file = prefs.video() ?: return toast("Pick a video in SETTINGS first")
+            videoOn = true
+            val sound = VideoAudioSource(file)
+            videoSound = sound
+            stream?.let { runCatching { it.changeAudioSource(sound) } }
+        } else {
+            videoOn = false
+            videoSound = null
+            stream?.let { s ->
+                val mic = MicrophoneSource()
+                runCatching { s.changeAudioSource(mic) }
+                if (micMuted) mic.mute()
+                applyMic()
+            }
+        }
+        pushFrameConfig()
+        refreshButtons()
+    }
+
+    // ───────────────────────── GameChanger scorebug size and spot ─────────────────────────
+
+    /** Only the GameChanger scorebug; the BGSN scorebug is placed by its controller */
+    private fun updateGcMatrix() {
+        val s = prefs.gcScale / 100f
+        gcMatrix = if (prefs.bug == "gamechanger" && (prefs.gcScale != 100 || prefs.gcX != 0 || prefs.gcY != 0)) {
+            Matrix().apply { setScale(s, s); postTranslate(prefs.gcX.toFloat(), prefs.gcY.toFloat()) }
+        } else null
+    }
+
+    private fun showAdjust() {
+        if (prefs.bug != "gamechanger") return toast("Size and spot are for the GameChanger scorebug. The BGSN scorebug is placed by its controller.")
+        if (adjustPanel != null) return
+        val readout = label("", 18f, GOLD, true).apply { gravity = Gravity.CENTER }
+        fun show() { readout.text = "SIZE ${prefs.gcScale}%   LEFT/RIGHT ${prefs.gcX}   UP/DOWN ${-prefs.gcY}" }
+        fun change(scale: Int = 0, dx: Int = 0, dy: Int = 0) {
+            prefs.gcScale = (prefs.gcScale + scale).coerceIn(30, 300)
+            prefs.gcX = (prefs.gcX + dx).coerceIn(-W, W)
+            prefs.gcY = (prefs.gcY + dy).coerceIn(-H, H)
+            updateGcMatrix()
+            show()
+        }
+        val panelBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = box(0xE00A0A14.toInt(), NEON)
+        }
+        fun row(vararg b: Button) {
+            val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            b.forEachIndexed { i, v -> r.addView(v, LinearLayout.LayoutParams(0, dp(52), 1f).apply { if (i > 0) leftMargin = dp(6) }) }
+            panelBox.addView(r, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
+        }
+        panelBox.addView(label("GAMECHANGER SCOREBUG", 16f, NEON, true).apply { gravity = Gravity.CENTER })
+        panelBox.addView(readout)
+        row(bigButton("SMALLER", 16f) { change(scale = -5) }, bigButton("BIGGER", 16f) { change(scale = 5) })
+        row(bigButton("LEFT", 16f) { change(dx = -20) }, bigButton("RIGHT", 16f) { change(dx = 20) },
+            bigButton("UP", 16f) { change(dy = -20) }, bigButton("DOWN", 16f) { change(dy = 20) })
+        row(bigButton("RESET", 16f) { prefs.gcScale = 100; prefs.gcX = 0; prefs.gcY = 0; change() }, bigButton("DONE", 16f) { hideAdjust() })
+        show()
+        adjustPanel = panelBox
+        root.addView(panelBox, FrameLayout.LayoutParams(dp(380), FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.START or Gravity.BOTTOM))
+    }
+
+    private fun hideAdjust() {
+        adjustPanel?.let { root.removeView(it) }
+        adjustPanel = null
     }
 
     // ───────────────────────── Camera + stream ─────────────────────────
@@ -462,8 +570,10 @@ class MainActivity : Activity(), ConnectChecker {
     }
 
     private fun toggleMute() {
+        if (videoOn) return toast("The mic is off while the video plays. Turn VIDEO off to talk.")
         val mic = stream?.audioSource as? MicrophoneSource ?: return
-        if (mic.isMuted()) mic.unMute() else mic.mute()
+        micMuted = !micMuted
+        if (micMuted) mic.mute() else mic.unMute()
         refreshButtons()
     }
 
@@ -490,6 +600,7 @@ class MainActivity : Activity(), ConnectChecker {
             startPreview()
         }
         applyMic()
+        updateGcMatrix()
         loadBug()
         pushFrameConfig()
         refreshButtons()
