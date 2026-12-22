@@ -490,6 +490,7 @@ class MainActivity : Activity(), ConnectChecker {
     override fun onResume() {
         super.onResume()
         fullScreen()
+        if (yt.abandonWaiting()) starting = false
         if (stream == null && hasPermissions()) initStream()
         val s = stream ?: return
         if (!s.isStreaming && preparedKbps != prefs.kbps) {

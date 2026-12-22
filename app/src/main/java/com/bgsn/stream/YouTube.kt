@@ -21,9 +21,10 @@ class YouTube(private val activity: Activity) {
 
     /** Calls back on the main thread with an access token, or null and why. May show Google's sign-in screen. */
     fun token(cb: (token: String?, error: String?) -> Unit) {
-        val req = AuthorizationRequest.builder().setRequestedScopes(listOf(Scope(SCOPE))).build()
-        Identity.getAuthorizationClient(activity).authorize(req)
-            .addOnSuccessListener(activity) { r ->
+        // Not tied to the screen's lifecycle, so the answer still arrives if the app was in the background
+        Identity.getAuthorizationClient(activity).authorize(request())
+            .addOnSuccessListener { r ->
+                if (activity.isDestroyed) return@addOnSuccessListener
                 val pending = r.pendingIntent
                 if (r.hasResolution() && pending != null) {
                     waiting = cb
@@ -35,7 +36,14 @@ class YouTube(private val activity: Activity) {
                     }
                 } else cb(r.accessToken, if (r.accessToken == null) "YouTube sign-in failed" else null)
             }
-            .addOnFailureListener(activity) { cb(null, signInError(it)) }
+            .addOnFailureListener { if (!activity.isDestroyed) cb(null, signInError(it)) }
+    }
+
+    /** Call from onResume: true when a sign-in screen was asked for but never came back (it couldn't open) */
+    fun abandonWaiting(): Boolean {
+        if (waiting == null) return false
+        waiting = null
+        return true
     }
 
     /** Pass Activity.onActivityResult here; returns true when it was Google's sign-in screen */
@@ -62,6 +70,8 @@ class YouTube(private val activity: Activity) {
 
     companion object {
         const val SCOPE = "https://www.googleapis.com/auth/youtube"
+
+        private fun request() = AuthorizationRequest.builder().setRequestedScopes(listOf(Scope(SCOPE))).build()
         const val REQ_AUTH = 41
         private const val API = "https://www.googleapis.com/youtube/v3/"
 
