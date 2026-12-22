@@ -74,6 +74,7 @@ class MainActivity : Activity(), ConnectChecker {
     private var uploadText = ""
     private var loadedBugUrl: String? = null
     private var surfaceReady = false
+    private var prepared = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -306,6 +307,7 @@ class MainActivity : Activity(), ConnectChecker {
         } catch (e: IllegalArgumentException) { false }
         if (!ok) toast("This phone's camera or encoder can't do 1920x1080")
         preparedKbps = kbps
+        prepared = ok
         return ok
     }
 
@@ -342,6 +344,7 @@ class MainActivity : Activity(), ConnectChecker {
                 .show()
             return
         }
+        if (!prepared) return toast("This phone's camera or encoder can't do 1920x1080")
         val key = prefs.streamKey
         if (key.isEmpty()) {
             toast("Enter your YouTube stream key first")
