@@ -62,6 +62,8 @@ class VideoAudioSource(private val file: File) : AudioSource() {
     private var srcChannels = 2
     private var floatPcm = false
     private var dropBeforeUs = 0L
+    /** Where the next decoded sound should start; a later timestamp means a gap to fill with silence */
+    private var nextPtsUs = 0L
 
     /** Decoded sound waiting to go out, 48 kHz stereo 16-bit, interleaved */
     private var pcm = ShortArray(OUT_RATE * 2 * 2)
@@ -144,6 +146,7 @@ class VideoAudioSource(private val file: File) : AudioSource() {
         frac = 0.0
         positionUs = us
         dropBeforeUs = us
+        nextPtsUs = us
         // A fresh decoder instead of flush(): some AAC decoders lose their setup data when flushed early
         closeDecoder()
         try { openDecoder() } catch (_: Exception) { closeDecoder() }
@@ -189,7 +192,12 @@ class VideoAudioSource(private val file: File) : AudioSource() {
                         buf.order(ByteOrder.nativeOrder())
                         val frames = info.size / (srcChannels * if (floatPcm) 4 else 2)
                         val durUs = frames * 1_000_000L / srcRate
-                        if (info.presentationTimeUs + durUs > dropBeforeUs) add(buf, frames)
+                        if (info.presentationTimeUs + durUs > dropBeforeUs) {
+                            val gapUs = info.presentationTimeUs - nextPtsUs
+                            if (gapUs > 20_000) silence((gapUs * OUT_RATE / 1_000_000L).toInt())
+                            add(buf, frames)
+                            nextPtsUs = maxOf(nextPtsUs, info.presentationTimeUs + durUs)
+                        }
                     }
                     c.releaseOutputBuffer(o, false)
                     if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) outputDone = true
@@ -222,12 +230,7 @@ class VideoAudioSource(private val file: File) : AudioSource() {
         // Linear resample to 48 kHz; position t runs over [prev, l0, l1, ...]
         val step = srcRate.toDouble() / OUT_RATE
         val outMax = (frames / step).toInt() + 2
-        if (pcmStart > 0) {
-            System.arraycopy(pcm, pcmStart, pcm, 0, pcmEnd - pcmStart)
-            pcmEnd -= pcmStart
-            pcmStart = 0
-        }
-        if (pcmEnd + outMax * 2 > pcm.size) pcm = pcm.copyOf(pcmEnd + outMax * 2 + OUT_RATE)
+        room(outMax)
         var t = frac
         while (t < frames) {
             val i = t.toInt()
@@ -241,6 +244,23 @@ class VideoAudioSource(private val file: File) : AudioSource() {
         frac = t - frames
         prevL = l.last()
         prevR = r.last()
+    }
+
+    /** Makes space for [frames] more stereo frames */
+    private fun room(frames: Int) {
+        if (pcmStart > 0) {
+            System.arraycopy(pcm, pcmStart, pcm, 0, pcmEnd - pcmStart)
+            pcmEnd -= pcmStart
+            pcmStart = 0
+        }
+        if (pcmEnd + frames * 2 > pcm.size) pcm = pcm.copyOf(pcmEnd + frames * 2 + OUT_RATE)
+    }
+
+    private fun silence(frames: Int) {
+        val n = minOf(frames, OUT_RATE * 10)
+        room(n)
+        java.util.Arrays.fill(pcm, pcmEnd, pcmEnd + n * 2, 0)
+        pcmEnd += n * 2
     }
 
     private fun clip(v: Float) = v.coerceIn(-32768f, 32767f).toInt().toShort()
