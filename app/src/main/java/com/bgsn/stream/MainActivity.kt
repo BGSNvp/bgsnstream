@@ -356,6 +356,7 @@ class MainActivity : Activity(), ConnectChecker {
         connected = false
         uploadText = ""
         liveSince = SystemClock.elapsedRealtime()
+        applyMic()
         s.getStreamClient().setReTries(1000)
         s.startStream(prefs.server.trimEnd('/') + "/" + key)
         refreshButtons()
