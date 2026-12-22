@@ -112,8 +112,15 @@ class SettingsActivity : Activity() {
         section("ANNOUNCER MIC", "Automatic uses a plugged-in headset or USB mic when there is one.")
         choice(listOf("auto" to "AUTOMATIC", "wired" to "HEADSET JACK", "usb" to "USB MIC", "builtin" to "PHONE MIC"), prefs.mic) { prefs.mic = it }
 
-        section("QUALITY", "1920×1080 at 30 fps. Pick a lower number if the field's upload is weak. It drops by itself if the connection slows.")
-        choice(listOf("4500" to "4.5 Mbps", "6000" to "6 Mbps", "8000" to "8 Mbps"), prefs.kbps.toString()) { prefs.kbps = it.toInt() }
+        section("QUALITY", "Mbps at 30 fps. Pick 720p when the upload is under about 5 Mbps (test at fast.com). It drops by itself if the connection slows.")
+        choice(
+            listOf("720:2500" to "720p 2.5", "1080:4500" to "1080p 4.5", "1080:6000" to "1080p 6", "1080:8000" to "1080p 8"),
+            "${prefs.height}:${prefs.kbps}"
+        ) {
+            val (h, k) = it.split(":")
+            prefs.height = h.toInt()
+            prefs.kbps = k.toInt()
+        }
 
         section("SERVER (ADVANCED)", "Leave this alone for YouTube.")
         field(prefs.server, Prefs.YOUTUBE, secret = false) { prefs.server = it }

@@ -34,6 +34,8 @@ class Prefs(private val ctx: Context) {
     var gcUrl: String get() = str("gc", ""); set(v) = put("gc", v.trim())
     var bannerSec: Int get() = p.getInt("bannerSec", 15); set(v) = put("bannerSec", v)
     var kbps: Int get() = p.getInt("kbps", 6000); set(v) = put("kbps", v)
+    /** 1080 or 720: the stream's height; the picture is laid out at 1920x1080 either way */
+    var height: Int get() = p.getInt("height", 1080); set(v) = put("height", v)
     /** auto | builtin | wired | usb */
     var mic: String get() = str("mic", "auto"); set(v) = put("mic", v)
     var showBug: Boolean get() = p.getBoolean("showBug", true); set(v) = put("showBug", v)

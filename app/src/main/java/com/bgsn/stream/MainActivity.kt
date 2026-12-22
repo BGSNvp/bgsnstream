@@ -66,7 +66,7 @@ class MainActivity : Activity(), ConnectChecker {
     private val ui = Handler(Looper.getMainLooper())
     private val renderer = OverlayRenderer(W, H)
     private var stream: GenericStream? = null
-    private var preparedKbps = 0
+    private var preparedQuality = ""
     private var bitrateAdapter: UploadAdapter? = null
     private var liveSince = 0L
     private var connected = false
@@ -307,15 +307,22 @@ class MainActivity : Activity(), ConnectChecker {
 
     private fun prepare(s: GenericStream): Boolean {
         val kbps = prefs.kbps
+        val h = outHeight()
         // No echo cancel or noise suppression: they muffle announcers and crowd sound
         val ok = try {
-            s.prepareVideo(W, H, kbps * 1000, 30, 2) && s.prepareAudio(48000, true, AUDIO_BPS)
+            s.prepareVideo(h * 16 / 9, h, kbps * 1000, 30, 2) && s.prepareAudio(48000, true, AUDIO_BPS)
         } catch (e: IllegalArgumentException) { false }
-        if (!ok) toast("This phone's camera or encoder can't do 1920x1080")
-        preparedKbps = kbps
+        if (!ok) toast(cantMessage())
+        preparedQuality = quality()
         prepared = ok
         return ok
     }
+
+    private fun outHeight() = if (prefs.height == 720) 720 else H
+
+    private fun quality() = "${outHeight()}:${prefs.kbps}"
+
+    private fun cantMessage() = "This phone's camera or encoder can't do ${outHeight() * 16 / 9}x${outHeight()}"
 
     private fun startPreview() {
         val s = stream ?: return
@@ -351,7 +358,7 @@ class MainActivity : Activity(), ConnectChecker {
             return
         }
         if (starting) return toast("Making the YouTube event…")
-        if (!prepared) return toast("This phone's camera or encoder can't do 1920x1080")
+        if (!prepared) return toast(cantMessage())
         if (prefs.ytMode == "account") return startYouTubeEvent()
         val key = prefs.streamKey
         if (key.isEmpty()) {
@@ -477,7 +484,7 @@ class MainActivity : Activity(), ConnectChecker {
         if (yt.abandonWaiting()) starting = false
         if (stream == null && hasPermissions()) initStream()
         val s = stream ?: return
-        if (!s.isStreaming && preparedKbps != prefs.kbps) {
+        if (!s.isStreaming && preparedQuality != quality()) {
             if (s.isOnPreview) s.stopPreview()
             prepare(s)
             startPreview()
