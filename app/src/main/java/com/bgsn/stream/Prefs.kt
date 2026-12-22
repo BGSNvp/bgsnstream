@@ -14,6 +14,18 @@ class Prefs(private val ctx: Context) {
         when (v) { is String -> putString(k, v); is Int -> putInt(k, v); is Boolean -> putBoolean(k, v) }
     }.apply()
 
+    /** account: sign in and the app makes the YouTube event | key: paste a stream key */
+    var ytMode: String get() = str("ytMode", "account"); set(v) = put("ytMode", v)
+    var ytChannel: String get() = str("ytChannel", ""); set(v) = put("ytChannel", v)
+    var ytTitle: String get() = str("ytTitle", ""); set(v) = put("ytTitle", v)
+    var ytDesc: String get() = str("ytDesc", ""); set(v) = put("ytDesc", v)
+    /** public | unlisted | private */
+    var ytPrivacy: String get() = str("ytPrivacy", "unlisted"); set(v) = put("ytPrivacy", v)
+    var ytAds: Boolean get() = p.getBoolean("ytAds", false); set(v) = put("ytAds", v)
+    var ytKids: Boolean get() = p.getBoolean("ytKids", false); set(v) = put("ytKids", v)
+    var ytStreamId: String get() = str("ytStreamId", ""); set(v) = put("ytStreamId", v)
+    /** The event the app made and hasn't ended yet */
+    var ytBroadcastId: String get() = str("ytBroadcastId", ""); set(v) = put("ytBroadcastId", v)
     var streamKey: String get() = str("key", ""); set(v) = put("key", v.trim())
     var server: String get() = str("server", YOUTUBE); set(v) = put("server", v.trim().ifEmpty { YOUTUBE })
     /** baseball | softball | basketball | football: where tickers (and the BGSN scorebug) come from */

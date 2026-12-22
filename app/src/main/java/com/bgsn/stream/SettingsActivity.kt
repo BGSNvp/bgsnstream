@@ -1,6 +1,7 @@
 package com.bgsn.stream
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
@@ -22,10 +23,15 @@ class SettingsActivity : Activity() {
     private lateinit var col: LinearLayout
     private lateinit var bannerList: TextView
     private lateinit var gcBox: LinearLayout
+    private lateinit var accountBox: LinearLayout
+    private lateinit var keyBox: LinearLayout
+    private lateinit var channelText: TextView
+    private lateinit var yt: YouTube
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
+        yt = YouTube(this)
         col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(12), dp(18), dp(40))
@@ -37,13 +43,39 @@ class SettingsActivity : Activity() {
         header.addView(bigButton("DONE", 20f) { finish() }, LinearLayout.LayoutParams(dp(160), dp(56)))
         col.addView(header)
 
-        section("YOUTUBE STREAM KEY", "YouTube Studio → Go live → Stream → copy the Stream key.")
-        val key = field(prefs.streamKey, "Paste stream key", secret = true) { prefs.streamKey = it }
-        row(bigButton("SHOW / HIDE KEY", 15f) {
-            val hidden = key.inputType and InputType.TYPE_TEXT_VARIATION_PASSWORD != 0
-            key.inputType = InputType.TYPE_CLASS_TEXT or if (hidden) InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD else InputType.TYPE_TEXT_VARIATION_PASSWORD
-            key.setSelection(key.text.length)
-        })
+        section("YOUTUBE", "SIGN IN: GO LIVE makes the YouTube event for you. STREAM KEY: paste a key from YouTube Studio.")
+        choice(listOf("account" to "SIGN IN", "key" to "STREAM KEY"), prefs.ytMode) {
+            prefs.ytMode = it
+            showYtMode()
+        }
+        accountBox = group()
+        into(accountBox) {
+            channelText = label("", 17f, Color.WHITE, true)
+            col.addView(channelText)
+            row(bigButton("SIGN IN TO YOUTUBE", 16f) { signIn() })
+            showChannel()
+            col.addView(label("Event title", 16f, Color.WHITE))
+            field(prefs.ytTitle, "BGSN Live", secret = false, words = true) { prefs.ytTitle = it }
+            col.addView(label("Description (optional)", 16f, Color.WHITE))
+            field(prefs.ytDesc, "", secret = false, words = true) { prefs.ytDesc = it }
+            col.addView(label("Who can watch", 16f, Color.WHITE))
+            choice(listOf("public" to "PUBLIC", "unlisted" to "UNLISTED", "private" to "PRIVATE"), prefs.ytPrivacy) { prefs.ytPrivacy = it }
+            col.addView(label("Ads (only for channels in the YouTube Partner Program)", 16f, Color.WHITE))
+            choice(listOf("off" to "ADS OFF", "on" to "ADS ON"), if (prefs.ytAds) "on" else "off") { prefs.ytAds = it == "on" }
+            col.addView(label("Made for kids", 16f, Color.WHITE))
+            choice(listOf("no" to "NO", "yes" to "YES"), if (prefs.ytKids) "yes" else "no") { prefs.ytKids = it == "yes" }
+        }
+        keyBox = group()
+        into(keyBox) {
+            col.addView(label("YouTube Studio → Go live → Stream → copy the Stream key.", 15f, Color.WHITE))
+            val key = field(prefs.streamKey, "Paste stream key", secret = true) { prefs.streamKey = it }
+            row(bigButton("SHOW / HIDE KEY", 15f) {
+                val hidden = key.inputType and InputType.TYPE_TEXT_VARIATION_PASSWORD != 0
+                key.inputType = InputType.TYPE_CLASS_TEXT or if (hidden) InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD else InputType.TYPE_TEXT_VARIATION_PASSWORD
+                key.setSelection(key.text.length)
+            })
+        }
+        showYtMode()
 
         section("GAME", "Tickers come from this game's BGSN controller. The BGSN scorebug shows this game too.")
         choice(listOf("baseball" to "BASEBALL", "softball" to "SOFTBALL", "basketball" to "BASKETBALL", "football" to "FOOTBALL"), prefs.game) { prefs.game = it }
@@ -92,6 +124,7 @@ class SettingsActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (yt.onActivityResult(requestCode, resultCode, data)) return
         if (requestCode != PICK_GIFS || resultCode != RESULT_OK || data == null) return
         val uris = data.clipData?.let { c -> (0 until c.itemCount).map { c.getItemAt(it).uri } } ?: listOfNotNull(data.data)
         var n = prefs.banners().size
@@ -107,12 +140,51 @@ class SettingsActivity : Activity() {
         showBanners()
     }
 
+    private fun showYtMode() {
+        accountBox.visibility = if (prefs.ytMode == "account") View.VISIBLE else View.GONE
+        keyBox.visibility = if (prefs.ytMode == "key") View.VISIBLE else View.GONE
+    }
+
+    private fun showChannel() {
+        channelText.text = if (prefs.ytChannel.isEmpty()) "Not signed in yet" else "Signed in: ${prefs.ytChannel}"
+    }
+
+    private fun signIn() {
+        yt.token { token, error ->
+            if (token == null) {
+                AlertDialog.Builder(this).setTitle("YouTube sign-in").setMessage(error).setPositiveButton("OK", null).show()
+                return@token
+            }
+            Thread {
+                val name = try { YouTube.channelName(token) } catch (e: Exception) { null }
+                runOnUiThread {
+                    if (name.isNullOrEmpty()) {
+                        Toast.makeText(this, "Signed in, but no YouTube channel was found for this Google account", Toast.LENGTH_LONG).show()
+                    } else {
+                        prefs.ytChannel = name
+                        showChannel()
+                    }
+                }
+            }.start()
+        }
+    }
+
     private fun showBanners() {
         val list = prefs.banners()
         bannerList.text = if (list.isEmpty()) "No banners yet" else "${list.size} banner(s) added"
     }
 
     // ───────── building blocks ─────────
+
+    private fun group() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }.also { col.addView(it) }
+
+    /** Adds what build() makes to box instead of the page */
+    private fun into(box: LinearLayout, build: () -> Unit) {
+        val page = col
+        col = box
+        build()
+        col = page
+    }
 
     private fun section(title: String, note: String) {
         col.addView(View(this), LinearLayout.LayoutParams(1, dp(18)))
@@ -140,7 +212,7 @@ class SettingsActivity : Activity() {
         row(*buttons.toTypedArray())
     }
 
-    private fun makeField(value: String, hint: String, secret: Boolean, onChange: (String) -> Unit) = EditText(this).apply {
+    private fun makeField(value: String, hint: String, secret: Boolean, words: Boolean = false, onChange: (String) -> Unit) = EditText(this).apply {
         setText(value)
         this.hint = hint
         setHintTextColor(0xFF888899.toInt())
@@ -149,7 +221,11 @@ class SettingsActivity : Activity() {
         isSingleLine = true
         background = box(DARK, NEON)
         setPadding(dp(12), dp(10), dp(12), dp(10))
-        inputType = InputType.TYPE_CLASS_TEXT or if (secret) InputType.TYPE_TEXT_VARIATION_PASSWORD else InputType.TYPE_TEXT_VARIATION_URI
+        inputType = InputType.TYPE_CLASS_TEXT or when {
+            secret -> InputType.TYPE_TEXT_VARIATION_PASSWORD
+            words -> InputType.TYPE_TEXT_FLAG_CAP_WORDS
+            else -> InputType.TYPE_TEXT_VARIATION_URI
+        }
         addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
@@ -157,8 +233,8 @@ class SettingsActivity : Activity() {
         })
     }
 
-    private fun field(value: String, hint: String, secret: Boolean, onChange: (String) -> Unit): EditText {
-        val f = makeField(value, hint, secret, onChange)
+    private fun field(value: String, hint: String, secret: Boolean, words: Boolean = false, onChange: (String) -> Unit): EditText {
+        val f = makeField(value, hint, secret, words, onChange)
         col.addView(f, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(56)))
         return f
     }

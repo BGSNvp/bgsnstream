@@ -76,10 +76,13 @@ class MainActivity : Activity(), ConnectChecker {
     private var loadedBugUrl: String? = null
     private var surfaceReady = false
     private var prepared = false
+    private var starting = false
+    private lateinit var yt: YouTube
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
+        yt = YouTube(this)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) WebView.setWebContentsDebuggingEnabled(true)
         buildUi()
@@ -187,9 +190,9 @@ class MainActivity : Activity(), ConnectChecker {
         micBtn.text = if (muted) "MIC MUTED" else "MIC ON"
         micBtn.setOn(!muted)
         val live = stream?.isStreaming == true
-        liveBtn.text = if (live) "END" else "GO LIVE"
-        liveBtn.background = box(if (live) RED else GREEN, Color.WHITE, 14)
-        liveBtn.setTextColor(Color.WHITE)
+        liveBtn.text = if (live) "END" else if (starting) "STARTING…" else "GO LIVE"
+        liveBtn.background = box(if (live) RED else if (starting) GOLD else GREEN, Color.WHITE, 14)
+        liveBtn.setTextColor(if (starting && !live) Color.BLACK else Color.WHITE)
     }
 
     private val tick = object : Runnable {
@@ -199,6 +202,9 @@ class MainActivity : Activity(), ConnectChecker {
                 val secs = (SystemClock.elapsedRealtime() - liveSince) / 1000
                 statusText.text = if (connected) String.format(Locale.US, "LIVE %d:%02d:%02d", secs / 3600, secs / 60 % 60, secs % 60) else "CONNECTING…"
                 statusText.setTextColor(if (connected) 0xFFFF4444.toInt() else GOLD)
+            } else if (starting) {
+                statusText.text = "STARTING…"
+                statusText.setTextColor(GOLD)
             } else {
                 statusText.text = "OFFLINE"
                 statusText.setTextColor(Color.WHITE)
@@ -345,13 +351,72 @@ class MainActivity : Activity(), ConnectChecker {
                 .show()
             return
         }
+        if (starting) return toast("Making the YouTube event…")
         if (!prepared) return toast("This phone's camera or encoder can't do 1920x1080")
+        if (prefs.ytMode == "account") return startYouTubeEvent()
         val key = prefs.streamKey
         if (key.isEmpty()) {
             toast("Enter your YouTube stream key first")
             startActivity(Intent(this, SettingsActivity::class.java))
             return
         }
+        startStreaming(prefs.server.trimEnd('/') + "/" + key)
+    }
+
+    /** Signed-in mode: make the YouTube event with the Settings choices, then stream to it */
+    private fun startYouTubeEvent() {
+        starting = true
+        refreshButtons()
+        yt.token { token, error ->
+            if (token == null) {
+                starting = false
+                refreshButtons()
+                alert("YouTube sign-in", error)
+                return@token
+            }
+            Thread {
+                try {
+                    // An event left over from a stream that didn't end properly
+                    prefs.ytBroadcastId.takeIf { it.isNotEmpty() }?.let {
+                        runCatching { YouTube.endEvent(token, it); prefs.ytBroadcastId = "" }
+                    }
+                    val event = YouTube.createEvent(token, prefs)
+                    prefs.ytBroadcastId = event.broadcastId
+                    runOnUiThread {
+                        starting = false
+                        if (isDestroyed) return@runOnUiThread
+                        startStreaming(event.url)
+                        event.warning?.let { alert("Ads", it) }
+                    }
+                } catch (e: Exception) {
+                    runOnUiThread {
+                        starting = false
+                        refreshButtons()
+                        alert("Couldn't make the YouTube event", e.message ?: e.javaClass.simpleName)
+                    }
+                }
+            }.start()
+        }
+    }
+
+    /** Ends the YouTube event the app made, so it stops showing as live */
+    private fun finishYouTubeEvent() {
+        val id = prefs.ytBroadcastId.ifEmpty { return }
+        yt.token { token, _ ->
+            if (token != null) Thread {
+                try {
+                    YouTube.endEvent(token, id)
+                    if (prefs.ytBroadcastId == id) prefs.ytBroadcastId = ""
+                } catch (_: Exception) {
+                    // Tried again at the next GO LIVE
+                }
+            }.start()
+        }
+    }
+
+    private fun startStreaming(url: String) {
+        val s = stream ?: return
+        if (s.isStreaming) return
         val maxBps = prefs.kbps * 1000
         bitrateAdapter = QueueAwareBitrateAdapter(maxBps + AUDIO_BPS, 1_000_000) { s.setVideoBitrateOnFly(it - AUDIO_BPS) }
         connected = false
@@ -360,7 +425,7 @@ class MainActivity : Activity(), ConnectChecker {
         liveSince = SystemClock.elapsedRealtime()
         applyMic()
         s.getStreamClient().setReTries(1000)
-        s.startStream(prefs.server.trimEnd('/') + "/" + key)
+        s.startStream(url)
         refreshButtons()
     }
 
@@ -369,6 +434,17 @@ class MainActivity : Activity(), ConnectChecker {
         connected = false
         uploadText = ""
         refreshButtons()
+        finishYouTubeEvent()
+    }
+
+    private fun alert(title: String, message: String?) {
+        if (!isFinishing) AlertDialog.Builder(this).setTitle(title).setMessage(message).setPositiveButton("OK", null).show()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        yt.onActivityResult(requestCode, resultCode, data)
     }
 
     // ───────────────────────── Microphone ─────────────────────────
@@ -459,7 +535,7 @@ class MainActivity : Activity(), ConnectChecker {
             uploadText = "Connection lost. Retrying…"
         } else {
             endStream()
-            AlertDialog.Builder(this).setTitle("Stream failed").setMessage(reason).setPositiveButton("OK", null).show()
+            alert("Stream failed", reason)
         }
     }
 
