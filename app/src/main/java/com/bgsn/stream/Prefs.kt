@@ -1,0 +1,58 @@
+package com.bgsn.stream
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+/** Everything the user sets up, saved on the phone. */
+class Prefs(private val ctx: Context) {
+    private val p = ctx.getSharedPreferences("bgsn", Context.MODE_PRIVATE)
+
+    private fun str(k: String, d: String) = p.getString(k, d) ?: d
+    private fun put(k: String, v: Any) = p.edit().apply {
+        when (v) { is String -> putString(k, v); is Int -> putInt(k, v); is Boolean -> putBoolean(k, v) }
+    }.apply()
+
+    var streamKey: String get() = str("key", ""); set(v) = put("key", v.trim())
+    var server: String get() = str("server", YOUTUBE); set(v) = put("server", v.trim().ifEmpty { YOUTUBE })
+    /** baseball | softball | basketball | football: where tickers (and the BGSN scorebug) come from */
+    var game: String get() = str("game", "baseball"); set(v) = put("game", v)
+    /** bgsn | gamechanger | none */
+    var bug: String get() = str("bug", "bgsn"); set(v) = put("bug", v)
+    var gcUrl: String get() = str("gc", ""); set(v) = put("gc", v.trim())
+    var bannerSec: Int get() = p.getInt("bannerSec", 15); set(v) = put("bannerSec", v)
+    var kbps: Int get() = p.getInt("kbps", 6000); set(v) = put("kbps", v)
+    /** auto | builtin | wired | usb */
+    var mic: String get() = str("mic", "auto"); set(v) = put("mic", v)
+    var showBug: Boolean get() = p.getBoolean("showBug", true); set(v) = put("showBug", v)
+    var showBanner: Boolean get() = p.getBoolean("showBanner", true); set(v) = put("showBanner", v)
+    var showTickers: Boolean get() = p.getBoolean("showTickers", true); set(v) = put("showTickers", v)
+
+    val bannerDir: File get() = File(ctx.filesDir, "banners").apply { mkdirs() }
+    fun banners(): List<File> = bannerDir.listFiles()?.filter { it.isFile }?.sortedBy { it.name } ?: emptyList()
+
+    fun bugUrl(): String? = when (bug) {
+        "bgsn" -> when (game) {
+            "softball" -> "https://bgsnvp.github.io/bgsnbaseball/bgsn-bsb-overlay.html?softball"
+            "basketball" -> "https://bgsnvp.github.io/bgsnbasketball/bgsn-bb-overlay.html"
+            "football" -> "https://bgsnvp.github.io/bgsn-scoreboard/bgsn-overlay.html"
+            else -> "https://bgsnvp.github.io/bgsnbaseball/bgsn-bsb-overlay.html"
+        }
+        "gamechanger" -> gcUrl.takeIf { it.startsWith("http") }
+        else -> null
+    }
+
+    /** Settings for the banner + ticker page (assets/frame.html) */
+    fun frameConfig(): String = JSONObject()
+        .put("game", game)
+        .put("tickers", showTickers)
+        .put("banner", showBanner)
+        .put("bannerSec", bannerSec)
+        .put("banners", JSONArray(banners().map { "/banners/${it.name}?v=${it.lastModified()}" }))
+        .toString()
+
+    companion object {
+        const val YOUTUBE = "rtmp://a.rtmp.youtube.com/live2"
+    }
+}

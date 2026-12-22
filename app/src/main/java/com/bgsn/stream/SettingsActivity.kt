@@ -1,0 +1,167 @@
+package com.bgsn.stream
+
+import android.app.Activity
+import android.content.Intent
+import android.graphics.Color
+import android.os.Bundle
+import android.text.Editable
+import android.text.InputType
+import android.text.TextWatcher
+import android.util.TypedValue
+import android.view.View
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+
+/** One page with every setting. Everything saves as soon as it changes. */
+class SettingsActivity : Activity() {
+    private lateinit var prefs: Prefs
+    private lateinit var col: LinearLayout
+    private lateinit var bannerList: TextView
+    private lateinit var gcBox: LinearLayout
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        prefs = Prefs(this)
+        col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(12), dp(18), dp(40))
+        }
+        setContentView(ScrollView(this).apply { setBackgroundColor(Color.BLACK); addView(col) })
+
+        val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        header.addView(label("SETTINGS", 26f, GOLD, true), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        header.addView(bigButton("DONE", 20f) { finish() }, LinearLayout.LayoutParams(dp(160), dp(56)))
+        col.addView(header)
+
+        section("YOUTUBE STREAM KEY", "YouTube Studio → Go live → Stream → copy the Stream key.")
+        val key = field(prefs.streamKey, "Paste stream key", secret = true) { prefs.streamKey = it }
+        row(bigButton("SHOW / HIDE KEY", 15f) {
+            val hidden = key.inputType and InputType.TYPE_TEXT_VARIATION_PASSWORD != 0
+            key.inputType = InputType.TYPE_CLASS_TEXT or if (hidden) InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD else InputType.TYPE_TEXT_VARIATION_PASSWORD
+            key.setSelection(key.text.length)
+        })
+
+        section("GAME", "Tickers come from this game's BGSN controller. The BGSN scorebug shows this game too.")
+        choice(listOf("baseball" to "BASEBALL", "softball" to "SOFTBALL", "basketball" to "BASKETBALL", "football" to "FOOTBALL"), prefs.game) { prefs.game = it }
+
+        section("SCOREBUG", "BGSN: scored from another phone with your BGSN controller. GameChanger: paste the scorebug overlay link.")
+        choice(listOf("bgsn" to "BGSN", "gamechanger" to "GAMECHANGER", "none" to "NONE"), prefs.bug) {
+            prefs.bug = it
+            gcBox.visibility = if (it == "gamechanger") View.VISIBLE else View.GONE
+        }
+        gcBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(gcBox)
+        gcBox.addView(label("GameChanger scorebug link", 16f, Color.WHITE))
+        gcBox.addView(makeField(prefs.gcUrl, "https://…", false) { prefs.gcUrl = it })
+        gcBox.visibility = if (prefs.bug == "gamechanger") View.VISIBLE else View.GONE
+
+        section("SPONSOR BANNERS", "1920×112 GIFs across the top. With more than one, they take turns.")
+        bannerList = label("", 16f, Color.WHITE)
+        col.addView(bannerList)
+        row(
+            bigButton("ADD GIFs", 16f) {
+                startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "image/*"
+                    putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                }, PICK_GIFS)
+            },
+            bigButton("REMOVE ALL", 16f) {
+                prefs.banners().forEach { it.delete() }
+                showBanners()
+            }
+        )
+        col.addView(label("Seconds each", 16f, Color.WHITE))
+        choice(listOf("10" to "10", "15" to "15", "20" to "20", "30" to "30", "60" to "60"), prefs.bannerSec.toString()) { prefs.bannerSec = it.toInt() }
+        showBanners()
+
+        section("ANNOUNCER MIC", "Automatic uses a plugged-in headset or USB mic when there is one.")
+        choice(listOf("auto" to "AUTOMATIC", "wired" to "HEADSET JACK", "usb" to "USB MIC", "builtin" to "PHONE MIC"), prefs.mic) { prefs.mic = it }
+
+        section("QUALITY", "1920×1080 at 30 fps. Pick a lower number if the field's upload is weak. It drops by itself if the connection slows.")
+        choice(listOf("4500" to "4.5 Mbps", "6000" to "6 Mbps", "8000" to "8 Mbps"), prefs.kbps.toString()) { prefs.kbps = it.toInt() }
+
+        section("SERVER (ADVANCED)", "Leave this alone for YouTube.")
+        field(prefs.server, Prefs.YOUTUBE, secret = false) { prefs.server = it }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != PICK_GIFS || resultCode != RESULT_OK || data == null) return
+        val uris = data.clipData?.let { c -> (0 until c.itemCount).map { c.getItemAt(it).uri } } ?: listOfNotNull(data.data)
+        var n = prefs.banners().size
+        var failed = 0
+        for (uri in uris) {
+            try {
+                val ext = if (contentResolver.getType(uri) == "image/gif") "gif" else "img"
+                val out = java.io.File(prefs.bannerDir, String.format("banner_%03d_%d.%s", ++n, System.currentTimeMillis() % 100000, ext))
+                contentResolver.openInputStream(uri)!!.use { i -> out.outputStream().use { i.copyTo(it) } }
+            } catch (e: Exception) { failed++ }
+        }
+        if (failed > 0) Toast.makeText(this, "$failed file(s) couldn't be added", Toast.LENGTH_LONG).show()
+        showBanners()
+    }
+
+    private fun showBanners() {
+        val list = prefs.banners()
+        bannerList.text = if (list.isEmpty()) "No banners yet" else "${list.size} banner(s) added"
+    }
+
+    // ───────── building blocks ─────────
+
+    private fun section(title: String, note: String) {
+        col.addView(View(this), LinearLayout.LayoutParams(1, dp(18)))
+        col.addView(label(title, 20f, NEON, true))
+        col.addView(label(note, 15f, Color.WHITE))
+        col.addView(View(this), LinearLayout.LayoutParams(1, dp(6)))
+    }
+
+    private fun row(vararg views: View) {
+        val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        views.forEachIndexed { i, v ->
+            r.addView(v, LinearLayout.LayoutParams(0, dp(56), 1f).apply { if (i > 0) leftMargin = dp(10) })
+        }
+        col.addView(r, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
+    }
+
+    private fun choice(options: List<Pair<String, String>>, current: String, onPick: (String) -> Unit) {
+        val buttons = mutableListOf<Button>()
+        options.forEach { (value, text) ->
+            buttons += bigButton(text, 15f) {
+                onPick(value)
+                buttons.forEachIndexed { i, b -> b.setOn(options[i].first == value) }
+            }.apply { setOn(value == current) }
+        }
+        row(*buttons.toTypedArray())
+    }
+
+    private fun makeField(value: String, hint: String, secret: Boolean, onChange: (String) -> Unit) = EditText(this).apply {
+        setText(value)
+        this.hint = hint
+        setHintTextColor(0xFF888899.toInt())
+        setTextColor(Color.WHITE)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+        isSingleLine = true
+        background = box(DARK, NEON)
+        setPadding(dp(12), dp(10), dp(12), dp(10))
+        inputType = InputType.TYPE_CLASS_TEXT or if (secret) InputType.TYPE_TEXT_VARIATION_PASSWORD else InputType.TYPE_TEXT_VARIATION_URI
+        addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: Editable?) = onChange(s.toString())
+        })
+    }
+
+    private fun field(value: String, hint: String, secret: Boolean, onChange: (String) -> Unit): EditText {
+        val f = makeField(value, hint, secret, onChange)
+        col.addView(f, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(56)))
+        return f
+    }
+
+    companion object { const val PICK_GIFS = 7 }
+}

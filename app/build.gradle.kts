@@ -1,0 +1,51 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
+
+// CI signs every build with the same key (repo secrets), so a new APK installs over the old one
+val keystoreFile = System.getenv("BGSN_KEYSTORE")?.let { file(it) }?.takeIf { it.exists() }
+
+android {
+    namespace = "com.bgsn.stream"
+    compileSdk = 35
+
+    defaultConfig {
+        applicationId = "com.bgsn.stream"
+        minSdk = 29
+        targetSdk = 35
+        versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
+        versionName = "1.0.${System.getenv("GITHUB_RUN_NUMBER") ?: "0"}"
+    }
+
+    signingConfigs {
+        if (keystoreFile != null) {
+            create("release") {
+                storeFile = keystoreFile
+                storePassword = System.getenv("BGSN_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("BGSN_KEY_ALIAS")
+                keyPassword = System.getenv("BGSN_KEY_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            signingConfig = if (keystoreFile != null) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
+        }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+kotlin {
+    compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
+}
+
+dependencies {
+    implementation("com.github.pedroSG94.RootEncoder:library:2.8.2")
+    implementation("androidx.webkit:webkit:1.12.1")
+}

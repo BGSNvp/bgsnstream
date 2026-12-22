@@ -1,0 +1,54 @@
+name: Build app
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.BGSN_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/bgsn.jks"
+            echo "BGSN_KEYSTORE=$RUNNER_TEMP/bgsn.jks" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build
+        env:
+          BGSN_KEYSTORE_PASSWORD: ${{ secrets.BGSN_KEYSTORE_PASSWORD }}
+          BGSN_KEY_ALIAS: ${{ secrets.BGSN_KEY_ALIAS }}
+          BGSN_KEY_PASSWORD: ${{ secrets.BGSN_KEY_PASSWORD }}
+        run: |
+          ./gradlew assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk BGSN-Stream.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BGSN-Stream
+          path: BGSN-Stream.apk
+
+      # Every merge to main updates the download link:
+      # https://github.com/BGSNvp/bgsnstream/releases/latest/download/BGSN-Stream.apk
+      - name: Publish download
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v1.0.${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" BGSN-Stream.apk --title "BGSN Stream $TAG" --notes "Install on the Android phone: open this page on the phone and tap BGSN-Stream.apk." --latest
