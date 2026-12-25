@@ -225,7 +225,7 @@ class MainActivity : Activity(), ConnectChecker {
                 statusText.text = "OFFLINE"
                 statusText.setTextColor(Color.WHITE)
             }
-            infoText.text = listOf(uploadText, "Mic: ${micName()}").filter { it.isNotEmpty() }.joinToString("\n")
+                        infoText.text = listOf(uploadText, "Mic: ${micName()}", gcReadout).filter { it.isNotEmpty() }.joinToString("\n")
             ui.postDelayed(this, 1000)
         }
     }
@@ -286,7 +286,13 @@ class MainActivity : Activity(), ConnectChecker {
 
         bugWeb.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) = hideBgsnTickers(view, url)
-            override fun onPageFinished(view: WebView, url: String?) = hideBgsnTickers(view, url)
+                        override fun onPageFinished(view: WebView, url: String?) {
+                hideBgsnTickers(view, url)
+                if (view === bugWeb) {
+                    ui.removeCallbacks(gcPoll)
+                    ui.postDelayed(gcPoll, 1000)
+                }
+                        }
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
                 if (request.isForMainFrame) loadedBugUrl?.let { retryLater(view, it) }
             }
@@ -310,7 +316,20 @@ class MainActivity : Activity(), ConnectChecker {
         loadedBugUrl = url
         bugWeb.loadUrl(url ?: "about:blank")
     }
+    private var gcReadout = "Waiting for GameChanger…"
 
+    private val gcPoll = object : Runnable {
+        override fun run() {
+            if (bugWeb.url?.startsWith("https://web.gc.com/") == true) {
+                bugWeb.evaluateJavascript(
+                    "(document.body && document.body.innerText) ? document.body.innerText.substring(0, 500) : 'Page text not available'"
+                ) { result ->
+                    gcReadout = result ?: "No response"
+                }
+            }
+            ui.postDelayed(this, 5000)
+        }
+    }
     private fun pushFrameConfig() {
         frameWeb.evaluateJavascript("window.bgsnSet && window.bgsnSet(${prefs.frameConfig(videoOn)})", null)
     }
