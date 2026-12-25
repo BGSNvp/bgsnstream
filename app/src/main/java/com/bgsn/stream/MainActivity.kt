@@ -612,6 +612,8 @@ gcReadout = "GC READ:\n" + (decoded ?: "No response").replace("\\n", "\n").repla
 
     override fun onResume() {
         super.onResume()
+        WebView.resumeTimers()
+bugWeb.onResume()
         fullScreen()
         if (yt.abandonWaiting()) starting = false
         if (stream == null && hasPermissions()) initStream()
