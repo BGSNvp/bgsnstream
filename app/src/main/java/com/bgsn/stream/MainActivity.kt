@@ -324,7 +324,7 @@ class MainActivity : Activity(), ConnectChecker {
                 bugWeb.evaluateJavascript(
                     "(document.body && document.body.innerText) ? document.body.innerText.substring(0, 500) : 'Page text not available'"
                 ) { result ->
-                    gcReadout = result ?: "No response"
+                    gcReadout = "GC READ: " + (result ?: "No response")
                 }
             }
             ui.postDelayed(this, 5000)
