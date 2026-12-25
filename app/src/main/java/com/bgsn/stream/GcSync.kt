@@ -51,7 +51,7 @@ class GcSync(private val prefs: Prefs) {
 
     /** One check; returns how long to wait before the next */
     private fun once(): Long {
-        if (!prefs.gcSync) { status = ""; return 3000 }
+        if (!prefs.gcSync) { status = ""; lastSent = null; return 3000 }
         val game = prefs.game
         if (game != "baseball" && game != "softball") { status = "GC: pick Baseball or Softball in SETTINGS"; return 5000 }
         val event = eventId(prefs.gcGameUrl) ?: run { status = "GC: paste the GameChanger game link in SETTINGS"; return 5000 }
