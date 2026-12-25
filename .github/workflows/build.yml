@@ -51,5 +51,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v1.0.${GITHUB_RUN_NUMBER}"
+          TAG="v1.0.${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"
           gh release create "$TAG" BGSN-Stream.apk --title "BGSN Stream $TAG" --notes "Install on the Android phone: open this page on the phone and tap BGSN-Stream.apk." --latest
