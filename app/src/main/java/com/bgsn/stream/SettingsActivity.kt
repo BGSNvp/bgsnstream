@@ -77,7 +77,7 @@ class SettingsActivity : Activity() {
         }
         showYtMode()
 
-        section("GAME", "Tickers come from this game's BGSN controller. The BGSN scorebug shows this game too.")
+        section("GAME", "Tickers come from this game's BGSN controller. The BGSN scorebug shows this game too. With GAMECHANGER → BGSN on, it switches to Baseball or Softball by itself to match the GameChanger game.")
         choice(listOf("baseball" to "BASEBALL", "softball" to "SOFTBALL", "basketball" to "BASKETBALL", "football" to "FOOTBALL"), prefs.game) { prefs.game = it }
 
         section("SCOREBUG", "BGSN: scored from another phone with your BGSN controller. GameChanger: paste the scorebug overlay link.")
