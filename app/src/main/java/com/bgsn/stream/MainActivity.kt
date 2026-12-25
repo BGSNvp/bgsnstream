@@ -311,6 +311,7 @@ class MainActivity : Activity(), ConnectChecker {
         bugWeb.loadUrl(url ?: "about:blank")
     }
 
+    private var gcReadout = "Waiting for GameChanger…"
     private fun pushFrameConfig() {
         frameWeb.evaluateJavascript("window.bgsnSet && window.bgsnSet(${prefs.frameConfig(videoOn)})", null)
     }
