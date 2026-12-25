@@ -348,7 +348,21 @@ private fun parseGcText(raw: String): String {
         override fun run() {
             if (bugWeb.url?.startsWith("https://web.gc.com/") == true) {
                 bugWeb.evaluateJavascript(
-                    "(document.body && document.body.innerText) ? document.body.innerText.substring(0, 3000) : 'Page text not available'"
+                    """
+(function() {
+  const els = document.querySelectorAll('[aria-label], [title], [data-testid]');
+  return Array.from(els).map(e => ({
+    tag: e.tagName,
+    label: e.getAttribute('aria-label'),
+    title: e.getAttribute('title'),
+    testid: e.getAttribute('data-testid'),
+    text: e.innerText
+  })).filter(x => x.label || x.title || x.testid || x.text)
+    .slice(0, 150)
+    .map(x => JSON.stringify(x))
+    .join('\\n');
+})()
+"""
                 ) { result ->
                     val decoded = try { org.json.JSONTokener(result ?: "null").nextValue() as? String } catch (_: Exception) { result }
 gcReadout = "GC RAW:\n" + (decoded ?: "No response").replace("\\n", "\n").replace(",", "\n")
