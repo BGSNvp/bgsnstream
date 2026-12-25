@@ -320,7 +320,7 @@ class MainActivity : Activity(), ConnectChecker {
         override fun run() {
         if (bugWeb.url?.startsWith("https://web.gc.com/") == true) {
             bugWeb.evaluateJavascript(
-                "JSON.stringify(Array.from(document.querySelectorAll('svg circle')).slice(0,12).map(e=>({fill:e.getAttribute('fill'),cls:e.getAttribute('class'),style:e.getAttribute('style')})))"
+                "'NEW TEST'"
             ) { result ->
                 val decoded = try {
                     org.json.JSONTokener(result ?: "null").nextValue() as? String
