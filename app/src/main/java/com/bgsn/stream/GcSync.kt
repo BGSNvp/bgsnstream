@@ -11,7 +11,7 @@ import java.util.UUID
  * baseball or softball game, so the BGSN scorebug, overlay and controller all show it.
  * Team names, colors, logos, tickers and sponsors are never touched.
  */
-class GcSync(private val prefs: Prefs) {
+class GcSync(private val prefs: Prefs, private val onGameChanged: () -> Unit) {
     @Volatile var status = ""
         private set
     @Volatile private var running = false
@@ -52,8 +52,6 @@ class GcSync(private val prefs: Prefs) {
     /** One check; returns how long to wait before the next */
     private fun once(): Long {
         if (!prefs.gcSync) { status = ""; lastSent = null; return 3000 }
-        val game = prefs.game
-        if (game != "baseball" && game != "softball") { status = "GC: pick Baseball or Softball in SETTINGS"; return 5000 }
         val event = eventId(prefs.gcGameUrl) ?: run { status = "GC: paste the GameChanger game link in SETTINGS"; return 5000 }
         if (prefs.fbRefresh.isEmpty()) { status = "GC: sign in with your BGSN controller email in SETTINGS"; return 5000 }
 
@@ -64,8 +62,10 @@ class GcSync(private val prefs: Prefs) {
         if (code == 404) { status = "GC: no live count for this game yet"; return 10_000 }
         if (code != 200) { status = "GC: GameChanger answered $code"; return 10_000 }
         val json = JSONObject(body)
-        val sport = json.optString("sport")
-        if (sport.isNotEmpty() && sport != game) { status = "GC: that link is a $sport game; set GAME to ${sport.uppercase()}"; return 5000 }
+        // GAME follows the GameChanger game, so baseball never lands on the softball scoreboard (or the reverse)
+        val game = json.optString("sport")
+        if (game != "baseball" && game != "softball") { status = "GC: only baseball and softball games can be copied"; return 10_000 }
+        if (prefs.game != game) { prefs.game = game; onGameChanged() }
         val fields = toBgsn(json) ?: run { status = "GC: no live count for this game yet"; return 10_000 }
         val stale = json.optJSONObject("meta")?.optBoolean("is_stale") == true
 

@@ -90,7 +90,7 @@ class MainActivity : Activity(), ConnectChecker {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
         yt = YouTube(this)
-        gcSync = GcSync(prefs).apply { start() }
+        gcSync = GcSync(prefs) { ui.post { loadBug(); pushFrameConfig() } }.apply { start() }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) WebView.setWebContentsDebuggingEnabled(true)
         buildUi()
