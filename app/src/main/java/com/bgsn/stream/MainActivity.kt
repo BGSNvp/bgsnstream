@@ -286,7 +286,11 @@ class MainActivity : Activity(), ConnectChecker {
 
         bugWeb.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) = hideBgsnTickers(view, url)
-            override fun onPageFinished(view: WebView, url: String?) = hideBgsnTickers(view, url)
+            override fun onPageFinished(view: WebView, url: String?) {
+    hideBgsnTickers(view, url)
+    ui.removeCallbacks(gcPoll)
+    ui.postDelayed(gcPoll, 1000)
+}
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
                 if (request.isForMainFrame) loadedBugUrl?.let { retryLater(view, it) }
             }
