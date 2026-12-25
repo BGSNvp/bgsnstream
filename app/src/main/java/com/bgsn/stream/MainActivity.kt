@@ -320,7 +320,7 @@ class MainActivity : Activity(), ConnectChecker {
         override fun run() {
         if (bugWeb.url?.startsWith("https://web.gc.com/") == true) {
             bugWeb.evaluateJavascript(
-                "(document.body && document.body.innerText) ? document.body.innerText.substring(0, 3000) : 'Page text not available'"
+                "JSON.stringify(Array.from(document.querySelectorAll('svg circle, [aria-label], [title]')).slice(0,40).map(e=>e.outerHTML))"
             ) { result ->
                 val decoded = try {
                     org.json.JSONTokener(result ?: "null").nextValue() as? String
