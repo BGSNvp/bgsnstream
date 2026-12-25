@@ -327,7 +327,7 @@ class MainActivity : Activity(), ConnectChecker {
                 } catch (_: Exception) {
                     result
                 }
-                gcReadout = "GC READ: " + (decoded ?: "No response")
+gcReadout = "GC READ:\n" + (decoded ?: "No response").replace("\\n", "\n").replace(",", "\n")
             }
         }
         ui.postDelayed(this, 5000)
