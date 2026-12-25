@@ -317,7 +317,33 @@ class MainActivity : Activity(), ConnectChecker {
         bugWeb.loadUrl(url ?: "about:blank")
     }
     private var gcReadout = "Waiting for GameChanger…"
+private fun parseGcText(raw: String): String {
+    val text = raw.uppercase(Locale.US)
+        .replace("\\n", "\n")
+        .replace(",", "\n")
 
+    val half = when {
+        Regex("\\bTOP\\b").containsMatchIn(text) -> "TOP"
+        Regex("\\bBOTTOM\\b").containsMatchIn(text) -> "BOTTOM"
+        else -> "?"
+    }
+
+    val inning = Regex("\\b(\\d+)(ST|ND|RD|TH)\\b")
+        .find(text)?.value ?: "?"
+
+    fun count(label: String): String {
+        val match = Regex(
+            "\\b$label(?:ALLS|TRIKES|UTS)?\\b\\s*[:\\n ]*([0-3])"
+        ).find(text)
+        return match?.groupValues?.get(1) ?: "?"
+    }
+
+    return "INNING: $half $inning\\n" +
+        "BALLS: ${count("B")}  " +
+        "STRIKES: ${count("S")}  " +
+        "OUTS: ${count("O")}"
+}
+    
     private val gcPoll = object : Runnable {
         override fun run() {
             if (bugWeb.url?.startsWith("https://web.gc.com/") == true) {
