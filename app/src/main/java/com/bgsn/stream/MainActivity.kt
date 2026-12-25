@@ -138,7 +138,7 @@ class MainActivity : Activity(), ConnectChecker {
             setBackgroundColor(0xF00A0A14.toInt())
         }
         statusText = label("OFFLINE", 24f, Color.WHITE, true).apply { gravity = Gravity.CENTER }
-        infoText = label("", 14f, Color.WHITE).apply { gravity = Gravity.CENTER }
+        infoText = label("", 9f, Color.WHITE).apply { gravity = Gravity.CENTER }
         liveBtn = bigButton("GO LIVE", 24f) { onLivePressed() }.apply { minHeight = dp(72) }
         bugBtn = bigButton("SCOREBUG", 15f) { prefs.showBug = !prefs.showBug; refreshButtons() }
         bannerBtn = bigButton("BANNER", 15f) { prefs.showBanner = !prefs.showBanner; pushFrameConfig(); refreshButtons() }
