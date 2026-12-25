@@ -50,6 +50,14 @@ class Prefs(private val ctx: Context) {
     var gcX: Int get() = p.getInt("gcX", 0); set(v) = put("gcX", v)
     var gcY: Int get() = p.getInt("gcY", 0); set(v) = put("gcY", v)
 
+    /** GameChanger → BGSN: copy GameChanger's live count and score into the BGSN baseball/softball game */
+    var gcSync: Boolean get() = p.getBoolean("gcSync", false); set(v) = put("gcSync", v)
+    var gcGameUrl: String get() = str("gcGame", ""); set(v) = put("gcGame", v.trim())
+    var gcDeviceId: String get() = str("gcDevice", ""); set(v) = put("gcDevice", v)
+    /** BGSN controller sign-in: the email shown, and Firebase's refresh token (the password is never saved) */
+    var fbEmail: String get() = str("fbEmail", ""); set(v) = put("fbEmail", v.trim())
+    var fbRefresh: String get() = str("fbRefresh", ""); set(v) = put("fbRefresh", v)
+
     val videoDir: File get() = File(ctx.filesDir, "video").apply { mkdirs() }
     fun video(): File? = videoDir.listFiles()?.firstOrNull { it.isFile }
 

@@ -84,11 +84,13 @@ class MainActivity : Activity(), ConnectChecker {
     private var videoSound: VideoAudioSource? = null
     private var micMuted = false
     @Volatile private var gcMatrix: Matrix? = null
+    private lateinit var gcSync: GcSync
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
         yt = YouTube(this)
+        gcSync = GcSync(prefs).apply { start() }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) WebView.setWebContentsDebuggingEnabled(true)
         buildUi()
@@ -138,7 +140,7 @@ class MainActivity : Activity(), ConnectChecker {
             setBackgroundColor(0xF00A0A14.toInt())
         }
         statusText = label("OFFLINE", 24f, Color.WHITE, true).apply { gravity = Gravity.CENTER }
-        infoText = label("", 9f, Color.WHITE).apply { gravity = Gravity.CENTER }
+        infoText = label("", 14f, Color.WHITE).apply { gravity = Gravity.CENTER }
         liveBtn = bigButton("GO LIVE", 24f) { onLivePressed() }.apply { minHeight = dp(72) }
         bugBtn = bigButton("SCOREBUG", 15f) { prefs.showBug = !prefs.showBug; refreshButtons() }
         bannerBtn = bigButton("BANNER", 15f) { prefs.showBanner = !prefs.showBanner; pushFrameConfig(); refreshButtons() }
@@ -225,7 +227,7 @@ class MainActivity : Activity(), ConnectChecker {
                 statusText.text = "OFFLINE"
                 statusText.setTextColor(Color.WHITE)
             }
-                        infoText.text = listOf(uploadText, "Mic: ${micName()}", gcReadout).filter { it.isNotEmpty() }.joinToString("\n")
+            infoText.text = listOf(uploadText, "Mic: ${micName()}", gcSync.status).filter { it.isNotEmpty() }.joinToString("\n")
             ui.postDelayed(this, 1000)
         }
     }
@@ -286,13 +288,7 @@ class MainActivity : Activity(), ConnectChecker {
 
         bugWeb.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) = hideBgsnTickers(view, url)
-                        override fun onPageFinished(view: WebView, url: String?) {
-                hideBgsnTickers(view, url)
-                if (view === bugWeb) {
-                    ui.removeCallbacks(gcPoll)
-                    ui.postDelayed(gcPoll, 1000)
-                }
-                        }
+            override fun onPageFinished(view: WebView, url: String?) = hideBgsnTickers(view, url)
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
                 if (request.isForMainFrame) loadedBugUrl?.let { retryLater(view, it) }
             }
@@ -315,61 +311,6 @@ class MainActivity : Activity(), ConnectChecker {
         if (url == loadedBugUrl) return
         loadedBugUrl = url
         bugWeb.loadUrl(url ?: "about:blank")
-    }
-    private var gcReadout = "Waiting for GameChanger…"
-private fun parseGcText(raw: String): String {
-    val text = raw.uppercase(Locale.US)
-        .replace("\\n", "\n")
-        .replace(",", "\n")
-
-    val half = when {
-        Regex("\\bTOP\\b").containsMatchIn(text) -> "TOP"
-        Regex("\\bBOTTOM\\b").containsMatchIn(text) -> "BOTTOM"
-        else -> "?"
-    }
-
-    val inning = Regex("\\b(\\d+)(ST|ND|RD|TH)\\b")
-        .find(text)?.value ?: "?"
-
-    fun count(label: String): String {
-        val match = Regex(
-            "\\b$label(?:ALLS|TRIKES|UTS)?\\b\\s*[:\\n ]*([0-3])"
-        ).find(text)
-        return match?.groupValues?.get(1) ?: "?"
-    }
-
-    return "INNING: $half $inning\\n" +
-        "BALLS: ${count("B")}  " +
-        "STRIKES: ${count("S")}  " +
-        "OUTS: ${count("O")}"
-}
-    
-    private val gcPoll = object : Runnable {
-        override fun run() {
-            if (bugWeb.url?.startsWith("https://web.gc.com/") == true) {
-                bugWeb.evaluateJavascript(
-                    """
-(function() {
-  const els = document.querySelectorAll('[aria-label], [title], [data-testid]');
-  return Array.from(els).map(e => ({
-    tag: e.tagName,
-    label: e.getAttribute('aria-label'),
-    title: e.getAttribute('title'),
-    testid: e.getAttribute('data-testid'),
-    text: e.innerText
-  })).filter(x => x.label || x.title || x.testid || x.text)
-    .slice(0, 150)
-    .map(x => JSON.stringify(x))
-    .join('\\n');
-})()
-"""
-                ) { result ->
-                    val decoded = try { org.json.JSONTokener(result ?: "null").nextValue() as? String } catch (_: Exception) { result }
-gcReadout = "GC RAW:\n" + (decoded ?: "No response").replace("\\n", "\n").replace(",", "\n")
-                }
-            }
-            ui.postDelayed(this, 5000)
-        }
     }
     private fun pushFrameConfig() {
         frameWeb.evaluateJavascript("window.bgsnSet && window.bgsnSet(${prefs.frameConfig(videoOn)})", null)
@@ -668,6 +609,7 @@ gcReadout = "GC RAW:\n" + (decoded ?: "No response").replace("\\n", "\n").replac
 
     override fun onDestroy() {
         ui.removeCallbacksAndMessages(null)
+        gcSync.stop()
         renderer.stop()
         stream?.let {
             if (it.isStreaming) {
