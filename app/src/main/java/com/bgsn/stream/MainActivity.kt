@@ -351,7 +351,7 @@ private fun parseGcText(raw: String): String {
                     "(document.body && document.body.innerText) ? document.body.innerText.substring(0, 3000) : 'Page text not available'"
                 ) { result ->
                     val decoded = try { org.json.JSONTokener(result ?: "null").nextValue() as? String } catch (_: Exception) { result }
-gcReadout = parseGcText(decoded ?: "")
+gcReadout = "GC RAW:\n" + (decoded ?: "No response").replace("\\n", "\n").replace(",", "\n")
                 }
             }
             ui.postDelayed(this, 5000)
