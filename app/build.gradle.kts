@@ -49,4 +49,6 @@ dependencies {
     implementation("com.github.pedroSG94.RootEncoder:library:2.8.2")
     implementation("androidx.webkit:webkit:1.12.1")
     implementation("com.google.android.gms:play-services-auth:21.4.0")
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }

@@ -24,6 +24,7 @@ class SettingsActivity : Activity() {
     private lateinit var bannerList: TextView
     private lateinit var videoText: TextView
     private lateinit var gcBox: LinearLayout
+    private lateinit var fbText: TextView
     private lateinit var accountBox: LinearLayout
     private lateinit var keyBox: LinearLayout
     private lateinit var channelText: TextView
@@ -96,6 +97,22 @@ class SettingsActivity : Activity() {
             })
         }
         gcBox.visibility = if (prefs.bug == "gamechanger") View.VISIBLE else View.GONE
+
+        section("GAMECHANGER → BGSN", "Baseball and softball. While the main screen is open, copies GameChanger's live inning, balls, strikes, outs, runners and score into your BGSN game every few seconds. Team names, colors, logos, tickers and sponsors don't change.")
+        choice(listOf("off" to "OFF", "on" to "ON"), if (prefs.gcSync) "on" else "off") { prefs.gcSync = it == "on" }
+        col.addView(label("GameChanger game link (the game's page on web.gc.com)", 16f, Color.WHITE))
+        field(prefs.gcGameUrl, "https://web.gc.com/teams/…/schedule/…", secret = false) { prefs.gcGameUrl = it }
+        fbText = label("", 17f, Color.WHITE, true)
+        col.addView(fbText)
+        col.addView(label("BGSN controller email", 16f, Color.WHITE))
+        val email = field(prefs.fbEmail, "you@example.com", secret = false) {}
+        col.addView(label("Password (not saved; the app stays signed in)", 16f, Color.WHITE))
+        val pass = field("", "", secret = true) {}
+        row(
+            bigButton("SIGN IN", 16f) { fbSignIn(email.text.toString(), pass.text.toString()) { pass.setText("") } },
+            bigButton("SIGN OUT", 16f) { prefs.fbRefresh = ""; showFb() }
+        )
+        showFb()
 
         section("SPONSOR BANNERS", "1920×112 GIFs across the top. With more than one, they take turns.")
         bannerList = label("", 16f, Color.WHITE)
@@ -239,6 +256,23 @@ class SettingsActivity : Activity() {
     private fun showBanners() {
         val list = prefs.banners()
         bannerList.text = if (list.isEmpty()) "No banners yet" else "${list.size} banner(s) added"
+    }
+
+    private fun showFb() {
+        fbText.text = if (prefs.fbRefresh.isEmpty()) "BGSN: not signed in" else "BGSN: signed in as ${prefs.fbEmail}"
+    }
+
+    private fun fbSignIn(email: String, password: String, done: () -> Unit) {
+        if (email.isBlank() || password.isEmpty()) return Toast.makeText(this, "Type the email and password first", Toast.LENGTH_SHORT).show()
+        fbText.text = "BGSN: signing in…"
+        Thread {
+            val r = runCatching { GcSync.signIn(email, password) }
+            runOnUiThread {
+                r.onSuccess { prefs.fbEmail = email; prefs.fbRefresh = it; done() }
+                r.onFailure { Toast.makeText(this, it.message, Toast.LENGTH_LONG).show() }
+                showFb()
+            }
+        }.start()
     }
 
     // ───────── building blocks ─────────
