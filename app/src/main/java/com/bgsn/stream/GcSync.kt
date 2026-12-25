@@ -64,6 +64,8 @@ class GcSync(private val prefs: Prefs) {
         if (code == 404) { status = "GC: no live count for this game yet"; return 10_000 }
         if (code != 200) { status = "GC: GameChanger answered $code"; return 10_000 }
         val json = JSONObject(body)
+        val sport = json.optString("sport")
+        if (sport.isNotEmpty() && sport != game) { status = "GC: that link is a $sport game; set GAME to ${sport.uppercase()}"; return 5000 }
         val fields = toBgsn(json) ?: run { status = "GC: no live count for this game yet"; return 10_000 }
         val stale = json.optJSONObject("meta")?.optBoolean("is_stale") == true
 
