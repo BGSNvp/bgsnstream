@@ -225,7 +225,7 @@ class MainActivity : Activity(), ConnectChecker {
                 statusText.text = "OFFLINE"
                 statusText.setTextColor(Color.WHITE)
             }
-            infoText.text = listOf(uploadText, "Mic: ${micName()}").filter { it.isNotEmpty() }.joinToString("\n")
+            infoText.text = listOf(uploadText, "Mic: ${micName()}", gcReadout).filter { it.isNotEmpty() }.joinToString("\n")
             ui.postDelayed(this, 1000)
         }
     }
