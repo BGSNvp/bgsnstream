@@ -312,6 +312,23 @@ class MainActivity : Activity(), ConnectChecker {
     }
 
     private var gcReadout = "Waiting for GameChanger…"
+    private val gcPoll = object : Runnable {
+        override fun run() {
+        if (bugWeb.url?.startsWith("https://web.gc.com/") == true) {
+            bugWeb.evaluateJavascript(
+                "(document.body && document.body.innerText) ? document.body.innerText.substring(0, 500) : 'Page text not available'"
+            ) { result ->
+                val decoded = try {
+                    org.json.JSONTokener(result ?: "null").nextValue() as? String
+                } catch (_: Exception) {
+                    result
+                }
+                gcReadout = "GC READ: " + (decoded ?: "No response")
+            }
+        }
+        ui.postDelayed(this, 5000)
+    }
+    }
     private fun pushFrameConfig() {
         frameWeb.evaluateJavascript("window.bgsnSet && window.bgsnSet(${prefs.frameConfig(videoOn)})", null)
     }
