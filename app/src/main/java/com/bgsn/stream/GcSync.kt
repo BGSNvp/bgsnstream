@@ -18,6 +18,7 @@ class GcSync(private val prefs: Prefs) {
     private var thread: Thread? = null
     private var idToken = ""
     private var idTokenUntil = 0L
+    private var idTokenFor = ""
     private var lastSent: Map<String, Any>? = null
     private var lastKey = ""
 
@@ -100,7 +101,7 @@ class GcSync(private val prefs: Prefs) {
 
     /** A Firebase ID token from the saved sign-in, renewed before it runs out */
     private fun token(): String {
-        if (idToken.isNotEmpty() && System.currentTimeMillis() < idTokenUntil) return idToken
+        if (idToken.isNotEmpty() && idTokenFor == prefs.fbRefresh && System.currentTimeMillis() < idTokenUntil) return idToken
         val (code, body) = http(
             "POST", "https://securetoken.googleapis.com/v1/token?key=$FB_KEY",
             "grant_type=refresh_token&refresh_token=" + URLEncoder.encode(prefs.fbRefresh, "UTF-8"),
@@ -111,6 +112,7 @@ class GcSync(private val prefs: Prefs) {
         idToken = j.getString("id_token")
         idTokenUntil = System.currentTimeMillis() + (j.optString("expires_in", "3600").toLong() - 300) * 1000
         j.optString("refresh_token").takeIf { it.isNotEmpty() }?.let { prefs.fbRefresh = it }
+        idTokenFor = prefs.fbRefresh
         return idToken
     }
 
