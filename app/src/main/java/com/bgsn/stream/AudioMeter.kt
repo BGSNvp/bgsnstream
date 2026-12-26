@@ -88,7 +88,8 @@ class MeteredAudio(val inner: AudioSource) : AudioSource() {
     @Synchronized
     fun monitor() {
         monitoring = true
-        if (created && !inner.isRunning()) inner.start(tap)
+        // Only the meter needs it here, so a busy or failing mic must not close the app
+        if (created && !inner.isRunning()) runCatching { inner.start(tap) }
     }
 
     @Synchronized
