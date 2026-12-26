@@ -58,11 +58,8 @@ class MainActivity : Activity(), ConnectChecker {
     private lateinit var topWeb: WebView
     private lateinit var bugWeb: WebView
     private lateinit var statusText: TextView
-    private lateinit var infoText: TextView
     private lateinit var liveBtn: Button
     private lateinit var bugBtn: Button
-    private lateinit var bannerBtn: Button
-    private lateinit var tickerBtn: Button
     private lateinit var micBtn: Button
     private lateinit var videoBtn: Button
     private var adjustPanel: View? = null
@@ -75,7 +72,6 @@ class MainActivity : Activity(), ConnectChecker {
     private var liveSince = 0L
     private var connected = false
     private var wentLive = false
-    private var uploadText = ""
     private var loadedBugUrl: String? = null
     private var surfaceReady = false
     private var prepared = false
@@ -117,7 +113,7 @@ class MainActivity : Activity(), ConnectChecker {
         layers.addView(bugWeb, FrameLayout.LayoutParams(W, H))
         layers.addView(topWeb, FrameLayout.LayoutParams(W, H))
         // Bottom to top: video + tickers, scorebug, sponsor banner (its see-through parts show the rest)
-        renderer.layers = listOf(frameWeb to { true }, bugWeb to { prefs.showBug && loadedBugUrl != null }, topWeb to { prefs.showBanner })
+        renderer.layers = listOf(frameWeb to { true }, bugWeb to { loadedBugUrl != null }, topWeb to { true })
         renderer.transform = { v -> if (v === bugWeb) gcMatrix else null }
         updateGcMatrix()
 
@@ -144,14 +140,10 @@ class MainActivity : Activity(), ConnectChecker {
             setBackgroundColor(0xF00A0A14.toInt())
         }
         statusText = label("OFFLINE", 24f, Color.WHITE, true).apply { gravity = Gravity.CENTER }
-        infoText = label("", 14f, Color.WHITE).apply { gravity = Gravity.CENTER }
-        liveBtn = bigButton("GO LIVE", 24f) { onLivePressed() }.apply { minHeight = dp(72) }
-        bugBtn = bigButton("SCOREBUG", 15f) { prefs.showBug = !prefs.showBug; refreshButtons() }
-        bannerBtn = bigButton("BANNER", 15f) { prefs.showBanner = !prefs.showBanner; pushFrameConfig(); refreshButtons() }
-        tickerBtn = bigButton("TICKERS", 15f) { prefs.showTickers = !prefs.showTickers; pushFrameConfig(); refreshButtons() }
-        bugBtn.setOnLongClickListener { showAdjust(); true }
+        liveBtn = bigButton("GO LIVE", 24f) { onLivePressed() }
+        bugBtn = bigButton("MOVE SCOREBUG", 15f) { showAdjust() }
         micBtn = bigButton("MIC ON", 15f) { toggleMute() }
-        videoBtn = bigButton("VIDEO", 15f) { toggleVideo() }
+        videoBtn = bigButton("COMMERCIAL", 15f) { toggleVideo() }
         val settingsBtn = bigButton("SETTINGS", 15f) {
             if (stream?.isStreaming == true) toast("End the stream to change settings")
             else {
@@ -161,14 +153,11 @@ class MainActivity : Activity(), ConnectChecker {
             }
         }
         fun gap() = View(this)
-        val fill = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
         panel.addView(statusText)
-        panel.addView(infoText)
-        panel.addView(gap(), LinearLayout.LayoutParams(1, dp(8)))
-        panel.addView(liveBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 2f))
-        for (b in listOf(bugBtn, bannerBtn, tickerBtn, videoBtn, micBtn, settingsBtn)) {
+        // Top to bottom; COMMERCIAL gets double height
+        for ((b, weight) in listOf(settingsBtn to 1f, liveBtn to 1f, bugBtn to 1f, micBtn to 1f, videoBtn to 2f)) {
             panel.addView(gap(), LinearLayout.LayoutParams(1, dp(6)))
-            panel.addView(b, LinearLayout.LayoutParams(fill))
+            panel.addView(b, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, weight))
         }
         root.addView(panel, FrameLayout.LayoutParams(dp(PANEL_DP), FrameLayout.LayoutParams.MATCH_PARENT, Gravity.END))
         root.addOnLayoutChangeListener { _, l, t, r, b, _, _, _, _ -> fitPreview(r - l, b - t) }
@@ -204,12 +193,10 @@ class MainActivity : Activity(), ConnectChecker {
     }
 
     private fun refreshButtons() {
-        bugBtn.setOn(prefs.showBug && prefs.bug != "none")
-        bannerBtn.setOn(prefs.showBanner && prefs.banners().isNotEmpty())
-        tickerBtn.setOn(prefs.showTickers)
-        videoBtn.text = if (videoOn) "VIDEO ON" else "VIDEO"
+        bugBtn.visibility = if (prefs.bug == "gamechanger") View.VISIBLE else View.GONE
+        videoBtn.text = if (videoOn) "COMMERCIAL ON" else "COMMERCIAL"
         videoBtn.setOn(videoOn)
-        micBtn.text = if (videoOn) "MIC OFF: VIDEO" else if (micMuted) "MIC MUTED" else "MIC ON"
+        micBtn.text = if (videoOn) "MIC OFF" else if (micMuted) "MIC MUTED" else "MIC ON"
         micBtn.setOn(!videoOn && !micMuted)
         val live = stream?.isStreaming == true
         liveBtn.text = if (live) "END" else if (starting) "STARTING…" else "GO LIVE"
@@ -231,7 +218,6 @@ class MainActivity : Activity(), ConnectChecker {
                 statusText.text = "OFFLINE"
                 statusText.setTextColor(Color.WHITE)
             }
-            infoText.text = listOf(uploadText, "Mic: ${micName()}", gcSync.status).filter { it.isNotEmpty() }.joinToString("\n")
             ui.postDelayed(this, 1000)
         }
     }
@@ -486,6 +472,15 @@ class MainActivity : Activity(), ConnectChecker {
         }
         if (starting) return toast("Making the YouTube event…")
         if (!prepared) return toast(cantMessage())
+        AlertDialog.Builder(this)
+            .setTitle("Go live on YouTube?")
+            .setPositiveButton("GO LIVE") { _, _ -> goLive() }
+            .setNegativeButton("CANCEL", null)
+            .show()
+    }
+
+    private fun goLive() {
+        if (stream?.isStreaming == true || starting) return
         if (prefs.ytMode == "account") return startYouTubeEvent()
         val key = prefs.streamKey
         if (key.isEmpty()) {
@@ -539,7 +534,6 @@ class MainActivity : Activity(), ConnectChecker {
         bitrateAdapter = UploadAdapter(maxBps + AUDIO_BPS, 1_000_000) { s.setVideoBitrateOnFly(it - AUDIO_BPS) }
         connected = false
         wentLive = false
-        uploadText = ""
         liveSince = SystemClock.elapsedRealtime()
         applyMic()
         s.getStreamClient().setReTries(1000)
@@ -550,7 +544,6 @@ class MainActivity : Activity(), ConnectChecker {
     private fun endStream() {
         stream?.let { if (it.isStreaming) it.stopStream() }
         connected = false
-        uploadText = ""
         refreshButtons()
         YouTube.endEventLater(this, prefs)
     }
@@ -582,14 +575,8 @@ class MainActivity : Activity(), ConnectChecker {
         (stream?.audioSource as? MicrophoneSource)?.setPreferredDevice(inputFor(prefs.mic))
     }
 
-    private fun micName(): String {
-        val kind = prefs.mic
-        val name = MIC_NAMES[kind] ?: "Automatic"
-        return if (kind != "auto" && inputFor(kind) == null) "$name NOT PLUGGED IN" else name
-    }
-
     private fun toggleMute() {
-        if (videoOn) return toast("The mic is off while the video plays. Turn VIDEO off to talk.")
+        if (videoOn) return toast("The mic is off while the video plays. Turn COMMERCIAL off to talk.")
         val mic = stream?.audioSource as? MicrophoneSource ?: return
         micMuted = !micMuted
         if (micMuted) mic.mute() else mic.unMute()
@@ -658,9 +645,7 @@ class MainActivity : Activity(), ConnectChecker {
         val s = stream ?: return@runOnUiThread
         // A bad name before ever going live is a wrong key; after a drop it can be our own old session
         val retryable = wentLive || !reason.contains("BadName", ignoreCase = true)
-        if (retryable && s.isStreaming && s.getStreamClient().reTry(5000, reason, null)) {
-            uploadText = "Connection lost. Retrying…"
-        } else {
+        if (!(retryable && s.isStreaming && s.getStreamClient().reTry(5000, reason, null))) {
             endStream()
             alert("Stream failed", reason)
         }
@@ -675,10 +660,6 @@ class MainActivity : Activity(), ConnectChecker {
     override fun onStreamingStats(report: StreamingStatsReport) = runOnUiThread {
         val adapter = bitrateAdapter ?: return@runOnUiThread
         adapter.onStats(report)
-        val mbps = report.smoothedBitrate / 1_000_000f
-        val lowered = adapter.target < (prefs.kbps * 1000 + AUDIO_BPS) * 0.95
-        uploadText = String.format(Locale.US, "Upload %.1f of %.1f Mbps", mbps, adapter.target / 1_000_000f) +
-            if (lowered && connected) " — WEAK" else ""
     }
 
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
@@ -690,7 +671,6 @@ class MainActivity : Activity(), ConnectChecker {
         const val AUDIO_BPS = 128_000
         const val FRAME_URL = "https://appassets.androidplatform.net/assets/frame.html"
         const val TOP_URL = "$FRAME_URL#top"
-        val MIC_NAMES = mapOf("auto" to "Automatic", "builtin" to "Phone mic", "wired" to "Headset jack", "usb" to "USB mic")
 
         /** Lay every page out 1920 CSS pixels wide, like a 1920x1080 OBS/YoloBox browser source */
         const val VIEWPORT_JS = """(function(){function f(){var h=document.head||document.documentElement;if(!h)return;var m=document.querySelector('meta[name=viewport]');if(!m){m=document.createElement('meta');m.name='viewport';h.appendChild(m);}if(m.content!=='width=1920')m.content='width=1920';}f();document.addEventListener('DOMContentLoaded',f);})();"""

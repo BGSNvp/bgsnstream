@@ -36,9 +36,6 @@ class Prefs(private val ctx: Context) {
     var height: Int get() = p.getInt("height", 1080); set(v) = put("height", v)
     /** auto | builtin | wired | usb */
     var mic: String get() = str("mic", "auto"); set(v) = put("mic", v)
-    var showBug: Boolean get() = p.getBoolean("showBug", true); set(v) = put("showBug", v)
-    var showBanner: Boolean get() = p.getBoolean("showBanner", true); set(v) = put("showBanner", v)
-    var showTickers: Boolean get() = p.getBoolean("showTickers", true); set(v) = put("showTickers", v)
 
     /** Overlay video: where it paused (ms) and its width in the 1920x1080 picture */
     var videoPosMs: Int get() = p.getInt("videoPosMs", 0); set(v) = put("videoPosMs", v)
@@ -76,8 +73,8 @@ class Prefs(private val ctx: Context) {
     /** Settings for the banner + ticker page (assets/frame.html) */
     fun frameConfig(videoOn: Boolean = false): String = JSONObject()
         .put("game", game)
-        .put("tickers", showTickers)
-        .put("banner", showBanner)
+        .put("tickers", true)
+        .put("banner", true)
         .put("bannerSrc", banners().lastOrNull()?.let { "/banners/${it.name}?v=${it.lastModified()}" } ?: "")
         .put("video", videoOn)
         .put("videoSrc", video()?.let { "/video/${it.name}?v=${it.lastModified()}" } ?: "")
