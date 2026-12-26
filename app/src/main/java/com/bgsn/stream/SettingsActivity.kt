@@ -131,7 +131,7 @@ class SettingsActivity : Activity() {
         )
         showBanners()
 
-        section("OVERLAY VIDEO", "Plays in the middle, under the banner, tickers and scorebug, looping. VIDEO on the main screen turns it on and off, and it picks up where it stopped. While it's on, only the video's sound goes out.")
+        section("OVERLAY VIDEO", "Plays in the middle, under the banner, tickers and scorebug, looping. COMMERCIAL on the main screen turns it on and off, and it picks up where it stopped. While it's on, only the video's sound goes out.")
         videoText = label("", 16f, Color.WHITE)
         col.addView(videoText)
         row(
