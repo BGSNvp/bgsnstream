@@ -177,20 +177,15 @@ class SettingsActivity : Activity() {
             return
         }
         val uri = data?.data?.takeIf { requestCode == PICK_GIFS && resultCode == RESULT_OK } ?: return
-        bannerList.text = "Adding banner…"
         val ext = if (contentResolver.getType(uri) == "image/gif") "gif" else "img"
-        Thread {
-            val tmp = java.io.File(cacheDir, "banner.part")
-            val ok = runCatching {
-                contentResolver.openInputStream(uri)!!.use { i -> tmp.outputStream().use { i.copyTo(it) } }
-                prefs.banners().forEach { it.delete() }
-                tmp.renameTo(java.io.File(prefs.bannerDir, "banner_${System.currentTimeMillis() % 100000}.$ext"))
-            }.getOrDefault(false)
-            runOnUiThread {
-                if (!ok) Toast.makeText(this, "That file couldn't be added", Toast.LENGTH_LONG).show()
-                showBanners()
-            }
-        }.start()
+        val tmp = java.io.File(cacheDir, "banner.part")
+        val ok = runCatching {
+            contentResolver.openInputStream(uri)!!.use { i -> tmp.outputStream().use { i.copyTo(it) } }
+            prefs.banners().forEach { it.delete() }
+            tmp.renameTo(java.io.File(prefs.bannerDir, "banner_${System.currentTimeMillis() % 100000}.$ext"))
+        }.getOrDefault(false)
+        if (!ok) Toast.makeText(this, "That file couldn't be added", Toast.LENGTH_LONG).show()
+        showBanners()
     }
 
     private fun showYtMode() {
