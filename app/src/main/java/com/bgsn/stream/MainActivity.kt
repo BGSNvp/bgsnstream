@@ -345,14 +345,13 @@ class MainActivity : Activity(), ConnectChecker {
             videoOn = true
             val sound = VideoAudioSource(file)
             videoSound = sound
-            stream?.let { runCatching { it.changeAudioSource(MeteredAudio(sound).apply { gain = prefs.adVol / 100f }) } }
-            applyGain()
+            swapSound(MeteredAudio(sound).apply { gain = prefs.adVol / 100f })
         } else {
             videoOn = false
             videoSound = null
             stream?.let { s ->
                 val mic = MicrophoneSource()
-                runCatching { s.changeAudioSource(MeteredAudio(mic).apply { gain = prefs.micVol / 100f }) }
+                swapSound(MeteredAudio(mic).apply { gain = prefs.micVol / 100f })
                 if (micMuted) mic.mute()
                 applyMic()
                 applyGain()
@@ -436,6 +435,17 @@ class MainActivity : Activity(), ConnectChecker {
         root.addView(panelBox, FrameLayout.LayoutParams(dp(380), FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.START or Gravity.BOTTOM))
     }
 
+    /** Switch what goes out (mic or commercial); the old one stops, the new one keeps the meter going */
+    private fun swapSound(next: MeteredAudio) {
+        val s = stream ?: return
+        val old = s.audioSource as? MeteredAudio
+        runCatching { s.changeAudioSource(next) }
+        if (s.audioSource === next) {
+            next.monitor()
+            old?.unmonitor()
+        }
+    }
+
     private fun applyGain() {
         (stream?.audioSource as? MeteredAudio)?.gain = (if (videoOn) prefs.adVol else prefs.micVol) / 100f
     }
@@ -469,6 +479,7 @@ class MainActivity : Activity(), ConnectChecker {
         prepare(s)
         applyMic()
         applyGain()
+        (s.audioSource as? MeteredAudio)?.monitor()
         startPreview()
     }
 
@@ -650,6 +661,11 @@ class MainActivity : Activity(), ConnectChecker {
 
     // ───────────────────────── Lifecycle ─────────────────────────
 
+    override fun onPause() {
+        super.onPause()
+        (stream?.audioSource as? MeteredAudio)?.unmonitor()
+    }
+
     override fun onResume() {
         super.onResume()
         fullScreen()
@@ -662,6 +678,7 @@ class MainActivity : Activity(), ConnectChecker {
             startPreview()
         }
         applyMic()
+        (s.audioSource as? MeteredAudio)?.monitor()
         updateGcMatrix()
         loadBug()
         pushFrameConfig()

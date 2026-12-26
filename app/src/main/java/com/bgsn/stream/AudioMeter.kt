@@ -36,25 +36,66 @@ object AudioMeter {
         if (peak <= 0.001f) 0f else ((20 * log10(peak) + 60) / 60).coerceIn(0f, 1f)
 }
 
-/** Passes another sound source through at [gain], metering exactly what goes to the encoder */
+/**
+ * Passes another sound source through at [gain], metering exactly what goes to the encoder.
+ * With monitor() the source also runs while not streaming, so the meter always shows it;
+ * the stream's start()/stop() only connect and disconnect the encoder.
+ */
 class MeteredAudio(val inner: AudioSource) : AudioSource() {
     /** 1 = as is; louder is clipped at full scale */
     @Volatile var gain = 1f
+    @Volatile private var out: GetMicrophoneData? = null
+    @Volatile private var monitoring = false
 
-    override fun create(sampleRate: Int, isStereo: Boolean, echoCanceler: Boolean, noiseSuppressor: Boolean) =
-        inner.init(sampleRate, isStereo, echoCanceler, noiseSuppressor)
-
-    override fun start(getMicrophoneData: GetMicrophoneData) = inner.start(object : GetMicrophoneData {
+    private val tap = object : GetMicrophoneData {
         override fun inputPCMData(frame: Frame) {
             applyGain(frame.buffer, frame.offset, frame.size, gain)
             AudioMeter.feed(frame.buffer, frame.offset, frame.size)
-            getMicrophoneData.inputPCMData(frame)
+            out?.inputPCMData(frame)
         }
-    })
+    }
 
-    override fun stop() = inner.stop()
-    override fun isRunning() = inner.isRunning()
-    override fun release() = inner.release()
+    @Synchronized
+    override fun create(sampleRate: Int, isStereo: Boolean, echoCanceler: Boolean, noiseSuppressor: Boolean): Boolean {
+        val wasRunning = inner.isRunning()
+        if (wasRunning) inner.stop()
+        val ok = inner.init(sampleRate, isStereo, echoCanceler, noiseSuppressor)
+        if (wasRunning && ok) inner.start(tap)
+        return ok
+    }
+
+    @Synchronized
+    override fun start(getMicrophoneData: GetMicrophoneData) {
+        out = getMicrophoneData
+        if (!inner.isRunning()) inner.start(tap)
+    }
+
+    @Synchronized
+    override fun stop() {
+        out = null
+        if (!monitoring) inner.stop()
+    }
+
+    /** Running for the stream (not just for the meter) */
+    override fun isRunning() = out != null
+
+    override fun release() {
+        unmonitor()
+        inner.release()
+    }
+
+    /** Keep the source running for the meter while not streaming */
+    @Synchronized
+    fun monitor() {
+        monitoring = true
+        if (created && !inner.isRunning()) inner.start(tap)
+    }
+
+    @Synchronized
+    fun unmonitor() {
+        monitoring = false
+        if (out == null) inner.stop()
+    }
 }
 
 /** 16-bit little-endian PCM, in place */
