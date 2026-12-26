@@ -61,6 +61,8 @@ class MainActivity : Activity(), ConnectChecker {
     private lateinit var liveBtn: Button
     private lateinit var bugBtn: Button
     private lateinit var micBtn: Button
+    private lateinit var volBtn: Button
+    private lateinit var meter: MeterView
     private lateinit var videoBtn: Button
     private var adjustPanel: View? = null
 
@@ -95,6 +97,7 @@ class MainActivity : Activity(), ConnectChecker {
         if (hasPermissions()) initStream()
         else requestPermissions(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO), 1)
         ui.post(tick)
+        ui.post(meterTick)
     }
 
     // ───────────────────────── Screen ─────────────────────────
@@ -143,6 +146,7 @@ class MainActivity : Activity(), ConnectChecker {
         liveBtn = bigButton("GO LIVE", 24f) { onLivePressed() }
         bugBtn = bigButton("MOVE SCOREBUG", 15f) { showAdjust() }
         micBtn = bigButton("MIC ON", 15f) { toggleMute() }
+        volBtn = bigButton("VOLUME", 15f) { showVolume() }
         videoBtn = bigButton("COMMERCIAL", 15f) { toggleVideo() }
         val settingsBtn = bigButton("SETTINGS", 15f) {
             if (stream?.isStreaming == true) toast("End the stream to change settings")
@@ -155,11 +159,16 @@ class MainActivity : Activity(), ConnectChecker {
         fun gap() = View(this)
         panel.addView(statusText)
         // Top to bottom; COMMERCIAL gets double height
-        for ((b, weight) in listOf(settingsBtn to 1f, liveBtn to 1f, bugBtn to 1f, micBtn to 1f, videoBtn to 2f)) {
+        for ((b, weight) in listOf(settingsBtn to 1f, liveBtn to 1f, bugBtn to 1f, volBtn to 1f, micBtn to 1f, videoBtn to 2f)) {
             panel.addView(gap(), LinearLayout.LayoutParams(1, dp(6)))
             panel.addView(b, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, weight))
         }
         root.addView(panel, FrameLayout.LayoutParams(dp(PANEL_DP), FrameLayout.LayoutParams.MATCH_PARENT, Gravity.END))
+        // Sound level going to the stream, just left of the buttons
+        meter = MeterView(this)
+        root.addView(meter, FrameLayout.LayoutParams(dp(METER_DP - 6), FrameLayout.LayoutParams.MATCH_PARENT, Gravity.END).apply {
+            rightMargin = dp(PANEL_DP + 3)
+        })
         root.addOnLayoutChangeListener { _, l, t, r, b, _, _, _, _ -> fitPreview(r - l, b - t) }
         setContentView(root)
         refreshButtons()
@@ -167,7 +176,7 @@ class MainActivity : Activity(), ConnectChecker {
 
     /** Biggest 16:9 picture left of the button panel */
     private fun fitPreview(w: Int, h: Int) {
-        val availW = w - dp(PANEL_DP)
+        val availW = w - dp(PANEL_DP + METER_DP)
         if (availW <= 0 || h <= 0) return
         var pw = availW
         var ph = pw * 9 / 16
@@ -202,6 +211,13 @@ class MainActivity : Activity(), ConnectChecker {
         liveBtn.text = if (live) "END" else if (starting) "STARTING…" else "GO LIVE"
         liveBtn.background = box(if (live) RED else if (starting) GOLD else GREEN, Color.WHITE, 14)
         liveBtn.setTextColor(if (starting && !live) Color.BLACK else Color.WHITE)
+    }
+
+    private val meterTick = object : Runnable {
+        override fun run() {
+            meter.update(AudioMeter.take())
+            ui.postDelayed(this, 50)
+        }
     }
 
     private val tick = object : Runnable {
@@ -329,15 +345,16 @@ class MainActivity : Activity(), ConnectChecker {
             videoOn = true
             val sound = VideoAudioSource(file)
             videoSound = sound
-            stream?.let { runCatching { it.changeAudioSource(sound) } }
+            swapSound(MeteredAudio(sound).apply { gain = prefs.adVol / 100f })
         } else {
             videoOn = false
             videoSound = null
             stream?.let { s ->
                 val mic = MicrophoneSource()
-                runCatching { s.changeAudioSource(mic) }
+                swapSound(MeteredAudio(mic).apply { gain = prefs.micVol / 100f })
                 if (micMuted) mic.mute()
                 applyMic()
+                applyGain()
             }
         }
         pushFrameConfig()
@@ -356,7 +373,7 @@ class MainActivity : Activity(), ConnectChecker {
 
     private fun showAdjust() {
         if (prefs.bug != "gamechanger") return toast("Size and spot are for the GameChanger scorebug. The BGSN scorebug is placed by its controller.")
-        if (adjustPanel != null) return
+        hideAdjust()
         val readout = label("", 18f, GOLD, true).apply { gravity = Gravity.CENTER }
         fun show() { readout.text = "SIZE ${prefs.gcScale}%   LEFT/RIGHT ${prefs.gcX}   UP/DOWN ${-prefs.gcY}" }
         fun change(scale: Int = 0, dx: Int = 0, dy: Int = 0) {
@@ -387,6 +404,52 @@ class MainActivity : Activity(), ConnectChecker {
         root.addView(panelBox, FrameLayout.LayoutParams(dp(380), FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.START or Gravity.BOTTOM))
     }
 
+    /** Mic and commercial loudness, live; the meter shows the result */
+    private fun showVolume() {
+        hideAdjust()
+        val readout = label("", 18f, GOLD, true).apply { gravity = Gravity.CENTER }
+        fun show() { readout.text = "MIC ${prefs.micVol}%   COMMERCIAL ${prefs.adVol}%" }
+        fun change(mic: Int = 0, ad: Int = 0) {
+            prefs.micVol = (prefs.micVol + mic).coerceIn(0, 400)
+            prefs.adVol = (prefs.adVol + ad).coerceIn(0, 400)
+            applyGain()
+            show()
+        }
+        val panelBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = box(0xE00A0A14.toInt(), NEON)
+        }
+        fun row(vararg b: Button) {
+            val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            b.forEachIndexed { i, v -> r.addView(v, LinearLayout.LayoutParams(0, dp(52), 1f).apply { if (i > 0) leftMargin = dp(6) }) }
+            panelBox.addView(r, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
+        }
+        panelBox.addView(label("VOLUME", 16f, NEON, true).apply { gravity = Gravity.CENTER })
+        panelBox.addView(readout)
+        row(bigButton("MIC −", 16f) { change(mic = -10) }, bigButton("MIC +", 16f) { change(mic = 10) })
+        row(bigButton("COMMERCIAL −", 16f) { change(ad = -10) }, bigButton("COMMERCIAL +", 16f) { change(ad = 10) })
+        row(bigButton("RESET", 16f) { prefs.micVol = 100; prefs.adVol = 100; change() }, bigButton("DONE", 16f) { hideAdjust() })
+        show()
+        adjustPanel = panelBox
+        root.addView(panelBox, FrameLayout.LayoutParams(dp(380), FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.START or Gravity.BOTTOM))
+    }
+
+    /** Switch what goes out (mic or commercial); the old one stops, the new one keeps the meter going */
+    private fun swapSound(next: MeteredAudio) {
+        val s = stream ?: return
+        val old = s.audioSource as? MeteredAudio
+        runCatching { s.changeAudioSource(next) }
+        if (s.audioSource === next) {
+            next.monitor()
+            old?.unmonitor()
+        }
+    }
+
+    private fun applyGain() {
+        (stream?.audioSource as? MeteredAudio)?.gain = (if (videoOn) prefs.adVol else prefs.micVol) / 100f
+    }
+
     private fun hideAdjust() {
         adjustPanel?.let { root.removeView(it) }
         adjustPanel = null
@@ -411,10 +474,12 @@ class MainActivity : Activity(), ConnectChecker {
     private fun initStream() {
         if (stream != null) return
         initPages()
-        val s = GenericStream(this, this, Camera2Source(this), MicrophoneSource())
+        val s = GenericStream(this, this, Camera2Source(this), MeteredAudio(MicrophoneSource()))
         stream = s
         prepare(s)
         applyMic()
+        applyGain()
+        (s.audioSource as? MeteredAudio)?.monitor()
         startPreview()
     }
 
@@ -571,13 +636,15 @@ class MainActivity : Activity(), ConnectChecker {
         return getSystemService(AudioManager::class.java).getDevices(AudioManager.GET_DEVICES_INPUTS).firstOrNull { it.type in types }
     }
 
+    private fun mic() = (stream?.audioSource as? MeteredAudio)?.inner as? MicrophoneSource
+
     private fun applyMic() {
-        (stream?.audioSource as? MicrophoneSource)?.setPreferredDevice(inputFor(prefs.mic))
+        mic()?.setPreferredDevice(inputFor(prefs.mic))
     }
 
     private fun toggleMute() {
         if (videoOn) return toast("The mic is off while the video plays. Turn COMMERCIAL off to talk.")
-        val mic = stream?.audioSource as? MicrophoneSource ?: return
+        val mic = mic() ?: return
         micMuted = !micMuted
         if (micMuted) mic.mute() else mic.unMute()
         refreshButtons()
@@ -594,6 +661,11 @@ class MainActivity : Activity(), ConnectChecker {
 
     // ───────────────────────── Lifecycle ─────────────────────────
 
+    override fun onPause() {
+        super.onPause()
+        (stream?.audioSource as? MeteredAudio)?.unmonitor()
+    }
+
     override fun onResume() {
         super.onResume()
         fullScreen()
@@ -606,6 +678,7 @@ class MainActivity : Activity(), ConnectChecker {
             startPreview()
         }
         applyMic()
+        (s.audioSource as? MeteredAudio)?.monitor()
         updateGcMatrix()
         loadBug()
         pushFrameConfig()
@@ -668,6 +741,7 @@ class MainActivity : Activity(), ConnectChecker {
         const val W = 1920
         const val H = 1080
         const val PANEL_DP = 190
+        const val METER_DP = 30
         const val AUDIO_BPS = 128_000
         const val FRAME_URL = "https://appassets.androidplatform.net/assets/frame.html"
         const val TOP_URL = "$FRAME_URL#top"

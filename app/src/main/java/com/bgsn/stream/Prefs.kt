@@ -41,6 +41,9 @@ class Prefs(private val ctx: Context) {
     var videoPosMs: Int get() = p.getInt("videoPosMs", 0); set(v) = put("videoPosMs", v)
     var videoW: Int get() = p.getInt("videoW", 1280); set(v) = put("videoW", v)
     /** GameChanger scorebug only (the BGSN scorebug is placed by its controller): size in %, move in 1920x1080 pixels */
+    /** Percent; 100 = as is */
+    var micVol: Int get() = p.getInt("micVol", 100); set(v) = put("micVol", v)
+    var adVol: Int get() = p.getInt("adVol", 100); set(v) = put("adVol", v)
     var gcScale: Int get() = p.getInt("gcScale", 100); set(v) = put("gcScale", v)
     var gcX: Int get() = p.getInt("gcX", 0); set(v) = put("gcX", v)
     var gcY: Int get() = p.getInt("gcY", 0); set(v) = put("gcY", v)
