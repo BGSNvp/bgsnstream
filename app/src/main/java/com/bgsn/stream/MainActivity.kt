@@ -345,14 +345,14 @@ class MainActivity : Activity(), ConnectChecker {
             videoOn = true
             val sound = VideoAudioSource(file)
             videoSound = sound
-            stream?.let { runCatching { it.changeAudioSource(MeteredAudio(sound)) } }
+            stream?.let { runCatching { it.changeAudioSource(MeteredAudio(sound).apply { gain = prefs.adVol / 100f }) } }
             applyGain()
         } else {
             videoOn = false
             videoSound = null
             stream?.let { s ->
                 val mic = MicrophoneSource()
-                runCatching { s.changeAudioSource(MeteredAudio(mic)) }
+                runCatching { s.changeAudioSource(MeteredAudio(mic).apply { gain = prefs.micVol / 100f }) }
                 if (micMuted) mic.mute()
                 applyMic()
                 applyGain()
