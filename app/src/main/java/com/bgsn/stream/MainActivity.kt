@@ -140,7 +140,7 @@ class MainActivity : Activity(), ConnectChecker {
             setBackgroundColor(0xF00A0A14.toInt())
         }
         statusText = label("OFFLINE", 24f, Color.WHITE, true).apply { gravity = Gravity.CENTER }
-        liveBtn = bigButton("GO LIVE", 24f) { onLivePressed() }.apply { minHeight = dp(72) }
+        liveBtn = bigButton("GO LIVE", 24f) { onLivePressed() }
         bugBtn = bigButton("MOVE SCOREBUG", 15f) { showAdjust() }
         micBtn = bigButton("MIC ON", 15f) { toggleMute() }
         videoBtn = bigButton("COMMERCIAL", 15f) { toggleVideo() }
@@ -153,13 +153,11 @@ class MainActivity : Activity(), ConnectChecker {
             }
         }
         fun gap() = View(this)
-        val fill = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
         panel.addView(statusText)
-        panel.addView(gap(), LinearLayout.LayoutParams(1, dp(8)))
-        panel.addView(liveBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 2f))
-        for (b in listOf(bugBtn, videoBtn, micBtn, settingsBtn)) {
+        // Top to bottom; COMMERCIAL gets double height
+        for ((b, weight) in listOf(settingsBtn to 1f, liveBtn to 1f, bugBtn to 1f, micBtn to 1f, videoBtn to 2f)) {
             panel.addView(gap(), LinearLayout.LayoutParams(1, dp(6)))
-            panel.addView(b, LinearLayout.LayoutParams(fill))
+            panel.addView(b, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, weight))
         }
         root.addView(panel, FrameLayout.LayoutParams(dp(PANEL_DP), FrameLayout.LayoutParams.MATCH_PARENT, Gravity.END))
         root.addOnLayoutChangeListener { _, l, t, r, b, _, _, _, _ -> fitPreview(r - l, b - t) }
@@ -474,6 +472,15 @@ class MainActivity : Activity(), ConnectChecker {
         }
         if (starting) return toast("Making the YouTube event…")
         if (!prepared) return toast(cantMessage())
+        AlertDialog.Builder(this)
+            .setTitle("Go live on YouTube?")
+            .setPositiveButton("GO LIVE") { _, _ -> goLive() }
+            .setNegativeButton("CANCEL", null)
+            .show()
+    }
+
+    private fun goLive() {
+        if (stream?.isStreaming == true || starting) return
         if (prefs.ytMode == "account") return startYouTubeEvent()
         val key = prefs.streamKey
         if (key.isEmpty()) {
