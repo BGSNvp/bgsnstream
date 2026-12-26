@@ -114,24 +114,21 @@ class SettingsActivity : Activity() {
         )
         showFb()
 
-        section("SPONSOR BANNERS", "1920×112 GIFs across the top. With more than one, they take turns.")
+        section("SPONSOR BANNER", "One GIF, 1920 wide, shown at the top at its own shape: a 1920×112 strip, or a full 1920×1080 GIF with see-through areas. It loops by itself.")
         bannerList = label("", 16f, Color.WHITE)
         col.addView(bannerList)
         row(
-            bigButton("ADD GIFs", 16f) {
+            bigButton("PICK GIF", 16f) {
                 startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
                     type = "image/*"
-                    putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
                 }, PICK_GIFS)
             },
-            bigButton("REMOVE ALL", 16f) {
+            bigButton("REMOVE", 16f) {
                 prefs.banners().forEach { it.delete() }
                 showBanners()
             }
         )
-        col.addView(label("Seconds each", 16f, Color.WHITE))
-        choice(listOf("10" to "10", "15" to "15", "20" to "20", "30" to "30", "60" to "60"), prefs.bannerSec.toString()) { prefs.bannerSec = it.toInt() }
         showBanners()
 
         section("OVERLAY VIDEO", "Plays in the middle, under the banner, tickers and scorebug, looping. VIDEO on the main screen turns it on and off, and it picks up where it stopped. While it's on, only the video's sound goes out.")
@@ -179,19 +176,21 @@ class SettingsActivity : Activity() {
             data?.data?.takeIf { resultCode == RESULT_OK }?.let { addVideo(it) }
             return
         }
-        if (requestCode != PICK_GIFS || resultCode != RESULT_OK || data == null) return
-        val uris = data.clipData?.let { c -> (0 until c.itemCount).map { c.getItemAt(it).uri } } ?: listOfNotNull(data.data)
-        var n = prefs.banners().size
-        var failed = 0
-        for (uri in uris) {
-            try {
-                val ext = if (contentResolver.getType(uri) == "image/gif") "gif" else "img"
-                val out = java.io.File(prefs.bannerDir, String.format("banner_%03d_%d.%s", ++n, System.currentTimeMillis() % 100000, ext))
-                contentResolver.openInputStream(uri)!!.use { i -> out.outputStream().use { i.copyTo(it) } }
-            } catch (e: Exception) { failed++ }
-        }
-        if (failed > 0) Toast.makeText(this, "$failed file(s) couldn't be added", Toast.LENGTH_LONG).show()
-        showBanners()
+        val uri = data?.data?.takeIf { requestCode == PICK_GIFS && resultCode == RESULT_OK } ?: return
+        bannerList.text = "Adding banner…"
+        val ext = if (contentResolver.getType(uri) == "image/gif") "gif" else "img"
+        Thread {
+            val tmp = java.io.File(cacheDir, "banner.part")
+            val ok = runCatching {
+                contentResolver.openInputStream(uri)!!.use { i -> tmp.outputStream().use { i.copyTo(it) } }
+                prefs.banners().forEach { it.delete() }
+                tmp.renameTo(java.io.File(prefs.bannerDir, "banner_${System.currentTimeMillis() % 100000}.$ext"))
+            }.getOrDefault(false)
+            runOnUiThread {
+                if (!ok) Toast.makeText(this, "That file couldn't be added", Toast.LENGTH_LONG).show()
+                showBanners()
+            }
+        }.start()
     }
 
     private fun showYtMode() {
@@ -254,8 +253,12 @@ class SettingsActivity : Activity() {
     }
 
     private fun showBanners() {
-        val list = prefs.banners()
-        bannerList.text = if (list.isEmpty()) "No banners yet" else "${list.size} banner(s) added"
+        val f = prefs.banners().lastOrNull()
+        bannerList.text = if (f == null) "No banner yet" else {
+            val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeFile(f.path, o)
+            if (o.outWidth > 0) "Banner added (${o.outWidth}×${o.outHeight})" else "Banner added"
+        }
     }
 
     private fun showFb() {
