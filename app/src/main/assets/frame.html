@@ -10,8 +10,9 @@
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html, body { width: 1920px; height: 1080px; overflow: hidden; background: transparent; }
   body { position: relative; font-family: 'Barlow Condensed', sans-serif; color: #fff; }
-  /* Sponsor banner: 1920x112 GIF across the top */
-  #banner { position: absolute; left: 0; top: 0; width: 1920px; height: 112px; display: none; }
+  /* Sponsor banner GIF, 1920 wide at the top, kept at its own shape (1920x112 strip or full 1920x1080).
+     Shown only in frame.html#top, the layer the app draws above everything else */
+  #banner { position: absolute; left: 0; top: 0; width: 1920px; height: auto; display: none; }
   #banner.on { display: block; }
   /* Overlay video: centered, under the banner, tickers and scorebug */
   #vid { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 1280px; height: 720px; object-fit: contain; display: none; background: transparent; }
@@ -149,7 +150,7 @@
   }
   updateDateTime(); setInterval(updateDateTime, 30000);
 
-  // ─── Settings pushed from the app: window.bgsnSet({ game, tickers, banner, banners, bannerSec }) ───
+  // ─── Settings pushed from the app: window.bgsnSet({ game, tickers, banner, bannerSrc, ... }) ───
   let cfg = {}, unsub = null, curGame = null;
   function watch(game) {
     if (game === curGame) return;
@@ -164,16 +165,12 @@
       renderTickers(d);
     }, () => {});
   }
-  let bIdx = 0, bTimer = null, bKey = '';
   function showBanners() {
-    const list = cfg.banner ? (cfg.banners || []) : [];
-    const key = list.join('|') + '#' + cfg.bannerSec;
-    if (key === bKey) return;
-    bKey = key; clearInterval(bTimer); bIdx = 0;
+    const src = cfg.banner ? (cfg.bannerSrc || '') : '';
     const img = $('banner');
-    if (!list.length) { img.classList.remove('on'); img.removeAttribute('src'); return; }
-    img.src = list[0]; img.classList.add('on');
-    if (list.length > 1) bTimer = setInterval(() => { bIdx = (bIdx + 1) % list.length; img.src = list[bIdx]; }, Math.max(3, Number(cfg.bannerSec) || 15) * 1000);
+    if (!src) { img.classList.remove('on'); img.removeAttribute('src'); return; }
+    if (img.getAttribute('src') !== src) img.src = src;
+    img.classList.add('on');
   }
   // Overlay video (always muted here): the app plays its sound in step with these reports
   const vid = $('vid'), tell = (f, ...a) => { try { window.BGSN && window.BGSN[f](...a); } catch (e) {} };
@@ -201,12 +198,14 @@
   vid.addEventListener('error', () => { if (vOn) tell('videoFailed'); });
   setInterval(() => { if (vOn && !vid.paused) tell('videoTime', vid.currentTime); }, 2000);
 
+  // frame.html#top is a second copy drawn above the scorebug: it shows only the banner
+  const TOP = location.hash === '#top';
   window.bgsnSet = c => {
     cfg = c || {};
+    if (TOP) { showBanners(); return; }
     showVideo();
     $('tickers').classList.toggle('on', !!cfg.tickers);
     watch(cfg.game);
-    showBanners();
   };
   if (window.BGSN) window.bgsnSet(JSON.parse(window.BGSN.config()));
 </script>

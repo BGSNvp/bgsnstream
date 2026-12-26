@@ -55,6 +55,7 @@ class MainActivity : Activity(), ConnectChecker {
     private lateinit var layers: FrameLayout
     private lateinit var preview: SurfaceView
     private lateinit var frameWeb: WebView
+    private lateinit var topWeb: WebView
     private lateinit var bugWeb: WebView
     private lateinit var statusText: TextView
     private lateinit var infoText: TextView
@@ -112,8 +113,11 @@ class MainActivity : Activity(), ConnectChecker {
         frameWeb = makeWeb()
         bugWeb = makeWeb()
         layers.addView(frameWeb, FrameLayout.LayoutParams(W, H))
+        topWeb = makeWeb()
         layers.addView(bugWeb, FrameLayout.LayoutParams(W, H))
-        renderer.layers = listOf(frameWeb to { true }, bugWeb to { prefs.showBug && loadedBugUrl != null })
+        layers.addView(topWeb, FrameLayout.LayoutParams(W, H))
+        // Bottom to top: video + tickers, scorebug, sponsor banner (its see-through parts show the rest)
+        renderer.layers = listOf(frameWeb to { true }, bugWeb to { prefs.showBug && loadedBugUrl != null }, topWeb to { prefs.showBanner })
         renderer.transform = { v -> if (v === bugWeb) gcMatrix else null }
         updateGcMatrix()
 
@@ -286,6 +290,18 @@ class MainActivity : Activity(), ConnectChecker {
         }
         frameWeb.loadUrl(FRAME_URL)
 
+        topWeb.addJavascriptInterface(object {
+            @JavascriptInterface fun config(): String = prefs.frameConfig(videoOn)
+        }, "BGSN")
+        topWeb.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
+                assets.shouldInterceptRequest(request.url)
+            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                if (request.isForMainFrame) retryLater(view, TOP_URL)
+            }
+        }
+        topWeb.loadUrl(TOP_URL)
+
         bugWeb.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) = hideBgsnTickers(view, url)
             override fun onPageFinished(view: WebView, url: String?) = hideBgsnTickers(view, url)
@@ -303,7 +319,7 @@ class MainActivity : Activity(), ConnectChecker {
 
     private fun retryLater(view: WebView, url: String) {
         view.loadUrl("about:blank")
-        ui.postDelayed({ if (view === frameWeb || loadedBugUrl == url) view.loadUrl(url) }, 10_000)
+        ui.postDelayed({ if (view !== bugWeb || loadedBugUrl == url) view.loadUrl(url) }, 10_000)
     }
 
     private fun loadBug() {
@@ -313,7 +329,9 @@ class MainActivity : Activity(), ConnectChecker {
         bugWeb.loadUrl(url ?: "about:blank")
     }
     private fun pushFrameConfig() {
-        frameWeb.evaluateJavascript("window.bgsnSet && window.bgsnSet(${prefs.frameConfig(videoOn)})", null)
+        val js = "window.bgsnSet && window.bgsnSet(${prefs.frameConfig(videoOn)})"
+        frameWeb.evaluateJavascript(js, null)
+        topWeb.evaluateJavascript(js, null)
     }
 
     // ───────────────────────── Overlay video ─────────────────────────
@@ -619,6 +637,7 @@ class MainActivity : Activity(), ConnectChecker {
             it.release()
         }
         frameWeb.destroy()
+        topWeb.destroy()
         bugWeb.destroy()
         super.onDestroy()
     }
@@ -670,6 +689,7 @@ class MainActivity : Activity(), ConnectChecker {
         const val PANEL_DP = 190
         const val AUDIO_BPS = 128_000
         const val FRAME_URL = "https://appassets.androidplatform.net/assets/frame.html"
+        const val TOP_URL = "$FRAME_URL#top"
         val MIC_NAMES = mapOf("auto" to "Automatic", "builtin" to "Phone mic", "wired" to "Headset jack", "usb" to "USB mic")
 
         /** Lay every page out 1920 CSS pixels wide, like a 1920x1080 OBS/YoloBox browser source */

@@ -1,7 +1,6 @@
 package com.bgsn.stream
 
 import android.content.Context
-import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
@@ -32,7 +31,6 @@ class Prefs(private val ctx: Context) {
     /** bgsn | gamechanger | none */
     var bug: String get() = str("bug", "bgsn"); set(v) = put("bug", v)
     var gcUrl: String get() = str("gc", ""); set(v) = put("gc", v.trim())
-    var bannerSec: Int get() = p.getInt("bannerSec", 15); set(v) = put("bannerSec", v)
     var kbps: Int get() = p.getInt("kbps", 6000); set(v) = put("kbps", v)
     /** 1080 or 720: the stream's height; the picture is laid out at 1920x1080 either way */
     var height: Int get() = p.getInt("height", 1080); set(v) = put("height", v)
@@ -80,8 +78,7 @@ class Prefs(private val ctx: Context) {
         .put("game", game)
         .put("tickers", showTickers)
         .put("banner", showBanner)
-        .put("bannerSec", bannerSec)
-        .put("banners", JSONArray(banners().map { "/banners/${it.name}?v=${it.lastModified()}" }))
+        .put("bannerSrc", banners().lastOrNull()?.let { "/banners/${it.name}?v=${it.lastModified()}" } ?: "")
         .put("video", videoOn)
         .put("videoSrc", video()?.let { "/video/${it.name}?v=${it.lastModified()}" } ?: "")
         .put("videoPos", videoPosMs / 1000.0)
