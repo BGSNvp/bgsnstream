@@ -113,7 +113,7 @@ class MainActivity : Activity(), ConnectChecker {
         layers.addView(bugWeb, FrameLayout.LayoutParams(W, H))
         layers.addView(topWeb, FrameLayout.LayoutParams(W, H))
         // Bottom to top: video + tickers, scorebug, sponsor banner (its see-through parts show the rest)
-        renderer.layers = listOf(frameWeb to { true }, bugWeb to { prefs.showBug && loadedBugUrl != null }, topWeb to { true })
+        renderer.layers = listOf(frameWeb to { true }, bugWeb to { loadedBugUrl != null }, topWeb to { true })
         renderer.transform = { v -> if (v === bugWeb) gcMatrix else null }
         updateGcMatrix()
 
@@ -141,8 +141,7 @@ class MainActivity : Activity(), ConnectChecker {
         }
         statusText = label("OFFLINE", 24f, Color.WHITE, true).apply { gravity = Gravity.CENTER }
         liveBtn = bigButton("GO LIVE", 24f) { onLivePressed() }.apply { minHeight = dp(72) }
-        bugBtn = bigButton("SCOREBUG", 15f) { prefs.showBug = !prefs.showBug; refreshButtons() }
-        bugBtn.setOnLongClickListener { showAdjust(); true }
+        bugBtn = bigButton("MOVE SCOREBUG", 15f) { showAdjust() }
         micBtn = bigButton("MIC ON", 15f) { toggleMute() }
         videoBtn = bigButton("COMMERCIAL", 15f) { toggleVideo() }
         val settingsBtn = bigButton("SETTINGS", 15f) {
@@ -196,7 +195,7 @@ class MainActivity : Activity(), ConnectChecker {
     }
 
     private fun refreshButtons() {
-        bugBtn.setOn(prefs.showBug && prefs.bug != "none")
+        bugBtn.visibility = if (prefs.bug == "gamechanger") View.VISIBLE else View.GONE
         videoBtn.text = if (videoOn) "COMMERCIAL ON" else "COMMERCIAL"
         videoBtn.setOn(videoOn)
         micBtn.text = if (videoOn) "MIC OFF" else if (micMuted) "MIC MUTED" else "MIC ON"

@@ -36,7 +36,6 @@ class Prefs(private val ctx: Context) {
     var height: Int get() = p.getInt("height", 1080); set(v) = put("height", v)
     /** auto | builtin | wired | usb */
     var mic: String get() = str("mic", "auto"); set(v) = put("mic", v)
-    var showBug: Boolean get() = p.getBoolean("showBug", true); set(v) = put("showBug", v)
 
     /** Overlay video: where it paused (ms) and its width in the 1920x1080 picture */
     var videoPosMs: Int get() = p.getInt("videoPosMs", 0); set(v) = put("videoPosMs", v)
