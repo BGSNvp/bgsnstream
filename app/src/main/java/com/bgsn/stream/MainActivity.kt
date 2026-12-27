@@ -341,7 +341,7 @@ class MainActivity : Activity(), ConnectChecker {
     /** ON: show the video and send only its sound. OFF: pause it (it resumes there) and go back to the mic. */
     private fun toggleVideo() {
         if (!videoOn) {
-            val file = prefs.video() ?: return toast("Pick a video in SETTINGS first")
+            val file = prefs.video() ?: return toast("Pick a commercial in SETTINGS → COMMERCIALS first")
             videoOn = true
             val sound = VideoAudioSource(file)
             videoSound = sound

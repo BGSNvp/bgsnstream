@@ -45,127 +45,140 @@ class SettingsActivity : Activity() {
         header.addView(bigButton("DONE", 20f) { finish() }, LinearLayout.LayoutParams(dp(160), dp(56)))
         col.addView(header)
 
-        section("YOUTUBE", "SIGN IN: GO LIVE makes the YouTube event for you. STREAM KEY: paste a key from YouTube Studio.")
-        choice(listOf("account" to "SIGN IN", "key" to "STREAM KEY"), prefs.ytMode) {
-            prefs.ytMode = it
+        card(YT_RED, 0xFF2A0D10.toInt()) {
+            section("YOUTUBE", "SIGN IN: GO LIVE makes the YouTube event for you. STREAM KEY: paste a key from YouTube Studio.")
+            choice(listOf("account" to "SIGN IN", "key" to "STREAM KEY"), prefs.ytMode) {
+                prefs.ytMode = it
+                showYtMode()
+            }
+            accountBox = group()
+            into(accountBox) {
+                channelText = label("", 17f, Color.WHITE, true)
+                col.addView(channelText)
+                row(bigButton("SIGN IN TO YOUTUBE", 16f) { signIn() })
+                showChannel()
+                col.addView(label("Event title", 16f, Color.WHITE))
+                field(prefs.ytTitle, "BGSN Live", secret = false, words = true) { prefs.ytTitle = it }
+                col.addView(label("Description (optional)", 16f, Color.WHITE))
+                field(prefs.ytDesc, "", secret = false, words = true) { prefs.ytDesc = it }
+                col.addView(label("Who can watch", 16f, Color.WHITE))
+                choice(listOf("public" to "PUBLIC", "unlisted" to "UNLISTED", "private" to "PRIVATE"), prefs.ytPrivacy) { prefs.ytPrivacy = it }
+                col.addView(label("Ads (only for channels in the YouTube Partner Program)", 16f, Color.WHITE))
+                choice(listOf("off" to "ADS OFF", "on" to "ADS ON"), if (prefs.ytAds) "on" else "off") { prefs.ytAds = it == "on" }
+            }
+            keyBox = group()
+            into(keyBox) {
+                col.addView(label("YouTube Studio → Go live → Stream → copy the Stream key.", 15f, Color.WHITE))
+                val key = field(prefs.streamKey, "Paste stream key", secret = true) { prefs.streamKey = it }
+                row(bigButton("SHOW / HIDE KEY", 15f) {
+                    val hidden = key.inputType and InputType.TYPE_TEXT_VARIATION_PASSWORD != 0
+                    key.inputType = InputType.TYPE_CLASS_TEXT or if (hidden) InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD else InputType.TYPE_TEXT_VARIATION_PASSWORD
+                    key.setSelection(key.text.length)
+                })
+            }
             showYtMode()
+            section("SERVER (ADVANCED)", "Leave this alone for YouTube.")
+            field(prefs.server, Prefs.YOUTUBE, secret = false) { prefs.server = it }
         }
-        accountBox = group()
-        into(accountBox) {
-            channelText = label("", 17f, Color.WHITE, true)
-            col.addView(channelText)
-            row(bigButton("SIGN IN TO YOUTUBE", 16f) { signIn() })
-            showChannel()
-            col.addView(label("Event title", 16f, Color.WHITE))
-            field(prefs.ytTitle, "BGSN Live", secret = false, words = true) { prefs.ytTitle = it }
-            col.addView(label("Description (optional)", 16f, Color.WHITE))
-            field(prefs.ytDesc, "", secret = false, words = true) { prefs.ytDesc = it }
-            col.addView(label("Who can watch", 16f, Color.WHITE))
-            choice(listOf("public" to "PUBLIC", "unlisted" to "UNLISTED", "private" to "PRIVATE"), prefs.ytPrivacy) { prefs.ytPrivacy = it }
-            col.addView(label("Ads (only for channels in the YouTube Partner Program)", 16f, Color.WHITE))
-            choice(listOf("off" to "ADS OFF", "on" to "ADS ON"), if (prefs.ytAds) "on" else "off") { prefs.ytAds = it == "on" }
-        }
-        keyBox = group()
-        into(keyBox) {
-            col.addView(label("YouTube Studio → Go live → Stream → copy the Stream key.", 15f, Color.WHITE))
-            val key = field(prefs.streamKey, "Paste stream key", secret = true) { prefs.streamKey = it }
-            row(bigButton("SHOW / HIDE KEY", 15f) {
-                val hidden = key.inputType and InputType.TYPE_TEXT_VARIATION_PASSWORD != 0
-                key.inputType = InputType.TYPE_CLASS_TEXT or if (hidden) InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD else InputType.TYPE_TEXT_VARIATION_PASSWORD
-                key.setSelection(key.text.length)
-            })
-        }
-        showYtMode()
 
-        section("GAME", "Tickers come from this game's BGSN controller. The BGSN scorebug shows this game too. With GAMECHANGER → BGSN on, it switches to Baseball or Softball by itself to match the GameChanger game.")
-        choice(listOf("baseball" to "BASEBALL", "softball" to "SOFTBALL", "basketball" to "BASKETBALL", "football" to "FOOTBALL"), prefs.game) { prefs.game = it }
+        card(GAME_BLUE, 0xFF0D1A33.toInt()) {
+            section("GAME", "Tickers come from this game's BGSN controller. The BGSN scorebug shows this game too. With GAMECHANGER → BGSN on, it switches to Baseball or Softball by itself to match the GameChanger game.")
+            choice(listOf("baseball" to "BASEBALL", "softball" to "SOFTBALL", "basketball" to "BASKETBALL", "football" to "FOOTBALL"), prefs.game) { prefs.game = it }
 
-        section("SCOREBUG", "BGSN: scored from another phone with your BGSN controller. GameChanger: paste the scorebug overlay link.")
-        choice(listOf("bgsn" to "BGSN", "gamechanger" to "GAMECHANGER", "none" to "NONE"), prefs.bug) {
-            prefs.bug = it
-            gcBox.visibility = if (it == "gamechanger") View.VISIBLE else View.GONE
-        }
-        gcBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        col.addView(gcBox)
-        gcBox.addView(label("GameChanger scorebug link", 16f, Color.WHITE))
-        gcBox.addView(makeField(prefs.gcUrl, "https://…", false) { prefs.gcUrl = it })
-        gcBox.addView(label("To size and move it: on the main screen, press and hold SCOREBUG.", 15f, Color.WHITE))
-        into(gcBox) {
-            row(bigButton("RESET SIZE AND SPOT", 15f) {
-                prefs.gcScale = 100; prefs.gcX = 0; prefs.gcY = 0
-                Toast.makeText(this, "GameChanger scorebug back to normal", Toast.LENGTH_SHORT).show()
-            })
-        }
-        gcBox.visibility = if (prefs.bug == "gamechanger") View.VISIBLE else View.GONE
-
-        section("GAMECHANGER → BGSN", "Baseball and softball. While the main screen is open, copies GameChanger's live inning, balls, strikes, outs, runners and score into your BGSN game every few seconds. Team names, colors, logos, tickers and sponsors don't change.")
-        choice(listOf("off" to "OFF", "on" to "ON"), if (prefs.gcSync) "on" else "off") { prefs.gcSync = it == "on" }
-        col.addView(label("GameChanger game link (the game's page on web.gc.com)", 16f, Color.WHITE))
-        field(prefs.gcGameUrl, "https://web.gc.com/teams/…/schedule/…", secret = false) { prefs.gcGameUrl = it }
-        fbText = label("", 17f, Color.WHITE, true)
-        col.addView(fbText)
-        col.addView(label("BGSN controller email", 16f, Color.WHITE))
-        val email = field(prefs.fbEmail, "you@example.com", secret = false) {}
-        col.addView(label("Password (not saved; the app stays signed in)", 16f, Color.WHITE))
-        val pass = field("", "", secret = true) {}
-        row(
-            bigButton("SIGN IN", 16f) { fbSignIn(email.text.toString(), pass.text.toString()) { pass.setText("") } },
-            bigButton("SIGN OUT", 16f) { prefs.fbRefresh = ""; showFb() }
-        )
-        showFb()
-
-        section("SPONSOR BANNER", "One GIF, 1920 wide, shown at the top at its own shape: a 1920×112 strip, or a full 1920×1080 GIF with see-through areas. It loops by itself.")
-        bannerList = label("", 16f, Color.WHITE)
-        col.addView(bannerList)
-        row(
-            bigButton("PICK GIF", 16f) {
-                startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                    addCategory(Intent.CATEGORY_OPENABLE)
-                    type = "image/*"
-                }, PICK_GIFS)
-            },
-            bigButton("REMOVE", 16f) {
-                prefs.banners().forEach { it.delete() }
-                showBanners()
+            section("SCOREBUG", "BGSN: scored from another phone with your BGSN controller. GameChanger: paste the scorebug overlay link.")
+            choice(listOf("bgsn" to "BGSN", "gamechanger" to "GAMECHANGER", "none" to "NONE"), prefs.bug) {
+                prefs.bug = it
+                gcBox.visibility = if (it == "gamechanger") View.VISIBLE else View.GONE
             }
-        )
-        showBanners()
-
-        section("OVERLAY VIDEO", "Plays in the middle, under the banner, tickers and scorebug, looping. COMMERCIAL on the main screen turns it on and off, and it picks up where it stopped. While it's on, only the video's sound goes out.")
-        videoText = label("", 16f, Color.WHITE)
-        col.addView(videoText)
-        row(
-            bigButton("PICK VIDEO", 16f) {
-                startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                    addCategory(Intent.CATEGORY_OPENABLE)
-                    type = "video/*"
-                }, PICK_VIDEO)
-            },
-            bigButton("REMOVE", 16f) {
-                prefs.videoDir.listFiles()?.forEach { it.delete() }
-                prefs.videoPosMs = 0
-                showVideo()
+            gcBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            col.addView(gcBox)
+            gcBox.addView(label("GameChanger scorebug link", 16f, Color.WHITE))
+            gcBox.addView(makeField(prefs.gcUrl, "https://…", false) { prefs.gcUrl = it })
+            gcBox.addView(label("To size and move it: on the main screen, tap MOVE SCOREBUG.", 15f, Color.WHITE))
+            into(gcBox) {
+                row(bigButton("RESET SIZE AND SPOT", 15f) {
+                    prefs.gcScale = 100; prefs.gcX = 0; prefs.gcY = 0
+                    Toast.makeText(this, "GameChanger scorebug back to normal", Toast.LENGTH_SHORT).show()
+                })
             }
-        )
-        col.addView(label("Size", 16f, Color.WHITE))
-        choice(listOf("960" to "SMALL", "1280" to "MEDIUM", "1440" to "LARGE"), prefs.videoW.toString()) { prefs.videoW = it.toInt() }
-        showVideo()
-
-        section("ANNOUNCER MIC", "Automatic uses a plugged-in headset or USB mic when there is one.")
-        choice(listOf("auto" to "AUTOMATIC", "wired" to "HEADSET JACK", "usb" to "USB MIC", "builtin" to "PHONE MIC"), prefs.mic) { prefs.mic = it }
-
-        section("QUALITY", "Mbps at 30 fps. Pick 720p when the upload is under about 5 Mbps (test at fast.com). It drops by itself if the connection slows.")
-        choice(
-            listOf("720:2500" to "720p 2.5", "1080:4500" to "1080p 4.5", "1080:6000" to "1080p 6", "1080:8000" to "1080p 8"),
-            "${prefs.height}:${prefs.kbps}"
-        ) {
-            val (h, k) = it.split(":")
-            prefs.height = h.toInt()
-            prefs.kbps = k.toInt()
+            gcBox.visibility = if (prefs.bug == "gamechanger") View.VISIBLE else View.GONE
         }
 
-        section("SERVER (ADVANCED)", "Leave this alone for YouTube.")
-        field(prefs.server, Prefs.YOUTUBE, secret = false) { prefs.server = it }
+        card(GC_GREEN, 0xFF0C2A18.toInt()) {
+
+            section("GAMECHANGER → BGSN", "Baseball and softball. While the main screen is open, copies GameChanger's live inning, balls, strikes, outs, runners and score into your BGSN game every few seconds. Team names, colors, logos, tickers and sponsors don't change.")
+            choice(listOf("off" to "OFF", "on" to "ON"), if (prefs.gcSync) "on" else "off") { prefs.gcSync = it == "on" }
+            col.addView(label("GameChanger game link (the game's page on web.gc.com)", 16f, Color.WHITE))
+            field(prefs.gcGameUrl, "https://web.gc.com/teams/…/schedule/…", secret = false) { prefs.gcGameUrl = it }
+            fbText = label("", 17f, Color.WHITE, true)
+            col.addView(fbText)
+            col.addView(label("BGSN controller email", 16f, Color.WHITE))
+            val email = field(prefs.fbEmail, "you@example.com", secret = false) {}
+            col.addView(label("Password (not saved; the app stays signed in)", 16f, Color.WHITE))
+            val pass = field("", "", secret = true) {}
+            row(
+                bigButton("SIGN IN", 16f) { fbSignIn(email.text.toString(), pass.text.toString()) { pass.setText("") } },
+                bigButton("SIGN OUT", 16f) { prefs.fbRefresh = ""; showFb() }
+            )
+            showFb()
+        }
+
+        card(AD_PURPLE, 0xFF22123A.toInt()) {
+            section("SPONSOR BANNER", "One GIF, 1920 wide, shown at the top at its own shape: a 1920×112 strip, or a full 1920×1080 GIF with see-through areas. It loops by itself.")
+            bannerList = label("", 16f, Color.WHITE)
+            col.addView(bannerList)
+            row(
+                bigButton("PICK GIF", 16f) {
+                    startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "image/*"
+                    }, PICK_GIFS)
+                },
+                bigButton("REMOVE", 16f) {
+                    prefs.banners().forEach { it.delete() }
+                    showBanners()
+                }
+            )
+            showBanners()
+
+            section("COMMERCIALS", "One video that plays in the middle, under the banner, tickers and scorebug, looping. COMMERCIAL on the main screen turns it on and off, and it picks up where it stopped. While it's on, only its sound goes out.")
+            videoText = label("", 16f, Color.WHITE)
+            col.addView(videoText)
+            row(
+                bigButton("PICK VIDEO", 16f) {
+                    startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "video/*"
+                    }, PICK_VIDEO)
+                },
+                bigButton("REMOVE", 16f) {
+                    prefs.videoDir.listFiles()?.forEach { it.delete() }
+                    prefs.videoPosMs = 0
+                    showVideo()
+                }
+            )
+            col.addView(label("Size", 16f, Color.WHITE))
+            choice(listOf("960" to "SMALL", "1280" to "MEDIUM", "1440" to "LARGE"), prefs.videoW.toString()) { prefs.videoW = it.toInt() }
+            showVideo()
+        }
+
+        card(MIC_TEAL, 0xFF06262A.toInt()) {
+            section("ANNOUNCER MIC", "Automatic uses a plugged-in headset or USB mic when there is one.")
+            choice(listOf("auto" to "AUTOMATIC", "wired" to "HEADSET JACK", "usb" to "USB MIC", "builtin" to "PHONE MIC"), prefs.mic) { prefs.mic = it }
+        }
+
+        card(Q_ORANGE, 0xFF2E1A06.toInt()) {
+            section("QUALITY", "Mbps at 30 fps. Pick 720p when the upload is under about 5 Mbps (test at fast.com). It drops by itself if the connection slows.")
+            choice(
+                listOf("720:2500" to "720p 2.5", "1080:4500" to "1080p 4.5", "1080:6000" to "1080p 6", "1080:8000" to "1080p 8"),
+                "${prefs.height}:${prefs.kbps}"
+            ) {
+                val (h, k) = it.split(":")
+                prefs.height = h.toInt()
+                prefs.kbps = k.toInt()
+            }
+        }
+
     }
 
     @Deprecated("Deprecated in Java")
@@ -285,9 +298,25 @@ class SettingsActivity : Activity() {
         col = page
     }
 
+    /** A colored box around one group of sections */
+    private fun card(color: Int, fill: Int, build: () -> Unit) {
+        val c = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = box(fill, color, 14)
+            setPadding(dp(14), dp(2), dp(14), dp(16))
+        }
+        col.addView(c, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(18) })
+        val before = accent
+        accent = color
+        into(c, build)
+        accent = before
+    }
+
+    private var accent = NEON
+
     private fun section(title: String, note: String) {
-        col.addView(View(this), LinearLayout.LayoutParams(1, dp(18)))
-        col.addView(label(title, 20f, NEON, true))
+        col.addView(View(this), LinearLayout.LayoutParams(1, dp(12)))
+        col.addView(label(title, 20f, accent, true))
         col.addView(label(note, 15f, Color.WHITE))
         col.addView(View(this), LinearLayout.LayoutParams(1, dp(6)))
     }
@@ -341,5 +370,11 @@ class SettingsActivity : Activity() {
     companion object {
         const val PICK_GIFS = 7
         const val PICK_VIDEO = 8
+        const val YT_RED = 0xFFFF4D4D.toInt()
+        const val GAME_BLUE = 0xFF4D94FF.toInt()
+        const val GC_GREEN = 0xFF2ECC71.toInt()
+        const val AD_PURPLE = 0xFFB980FF.toInt()
+        const val MIC_TEAL = 0xFF00D5E0.toInt()
+        const val Q_ORANGE = 0xFFFF9933.toInt()
     }
 }
