@@ -34,6 +34,8 @@ class Prefs(private val ctx: Context) {
     var kbps: Int get() = p.getInt("kbps", 6000); set(v) = put("kbps", v)
     /** 1080 or 720: the stream's height; the picture is laid out at 1920x1080 either way */
     var height: Int get() = p.getInt("height", 1080); set(v) = put("height", v)
+    /** CAMERA button choice on this phone: "cameraId@zoom"; empty = main back lens */
+    var camera: String get() = str("camera", ""); set(v) = put("camera", v)
     /** auto | builtin | wired | usb */
     var mic: String get() = str("mic", "auto"); set(v) = put("mic", v)
 
