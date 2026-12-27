@@ -728,7 +728,7 @@ class MainActivity : Activity(), ConnectChecker {
     private fun onPreviewTouch(v: View, e: MotionEvent): Boolean {
         val cam = stream?.videoSource as? Camera2Source ?: return false
         if (e.actionMasked == MotionEvent.ACTION_DOWN) pinched = false
-        if (e.pointerCount > 1) { pinched = true; cam.setZoom(e) }
+        if (e.pointerCount > 1) { pinched = true; ui.removeCallbacksAndMessages(CAMERA_TOKEN); cam.setZoom(e) }
         else if (e.actionMasked == MotionEvent.ACTION_UP && !pinched && cam.tapToFocus(v, e)) {
             // A tap focuses on one spot; after a few seconds focus follows the action again
             ui.removeCallbacksAndMessages(FOCUS_TOKEN)
