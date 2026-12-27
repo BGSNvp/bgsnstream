@@ -4,6 +4,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
+import android.util.TypedValue
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
@@ -62,6 +63,7 @@ class MainActivity : Activity(), ConnectChecker {
     private lateinit var bugBtn: Button
     private lateinit var micBtn: Button
     private lateinit var volBtn: Button
+    private lateinit var muteAllBtn: Button
     private lateinit var meter: MeterView
     private lateinit var videoBtn: Button
     private var adjustPanel: View? = null
@@ -82,6 +84,7 @@ class MainActivity : Activity(), ConnectChecker {
     @Volatile private var videoOn = false
     private var videoSound: VideoAudioSource? = null
     private var micMuted = false
+    private var allMuted = false
     @Volatile private var gcMatrix: Matrix? = null
     private lateinit var gcSync: GcSync
 
@@ -142,11 +145,17 @@ class MainActivity : Activity(), ConnectChecker {
             setPadding(dp(10), dp(10), dp(10), dp(10))
             setBackgroundColor(0xF00A0A14.toInt())
         }
-        statusText = label("OFFLINE", 24f, Color.WHITE, true).apply { gravity = Gravity.CENTER }
+        statusText = label("OFFLINE", 20f, Color.WHITE, true).apply {
+            gravity = Gravity.CENTER
+            maxLines = 1
+            setAutoSizeTextTypeUniformWithConfiguration(10, 20, 1, TypedValue.COMPLEX_UNIT_SP)
+        }
+        val exitBtn = bigButton("EXIT", 15f) { onExitPressed() }.apply { setPadding(dp(4), dp(4), dp(4), dp(4)) }
         liveBtn = bigButton("GO LIVE", 24f) { onLivePressed() }
         bugBtn = bigButton("MOVE SCOREBUG", 15f) { showAdjust() }
         micBtn = bigButton("MIC ON", 15f) { toggleMute() }
-        volBtn = bigButton("VOLUME", 15f) { showVolume() }
+        volBtn = bigButton("VOLUME", 14f) { showVolume() }.apply { setPadding(dp(4), dp(4), dp(4), dp(4)) }
+        muteAllBtn = bigButton("MUTE ALL", 14f) { toggleMuteAll() }.apply { setPadding(dp(4), dp(4), dp(4), dp(4)) }
         videoBtn = bigButton("COMMERCIAL", 15f) { toggleVideo() }
         val settingsBtn = bigButton("SETTINGS", 15f) {
             if (stream?.isStreaming == true) toast("End the stream to change settings")
@@ -157,9 +166,14 @@ class MainActivity : Activity(), ConnectChecker {
             }
         }
         fun gap() = View(this)
-        panel.addView(statusText)
+        fun halves(left: View, right: View) = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(left, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f))
+            addView(right, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply { leftMargin = dp(6) })
+        }
+        panel.addView(halves(statusText, exitBtn), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)))
         // Top to bottom; COMMERCIAL gets double height
-        for ((b, weight) in listOf(settingsBtn to 1f, liveBtn to 1f, bugBtn to 1f, volBtn to 1f, micBtn to 1f, videoBtn to 2f)) {
+        for ((b, weight) in listOf(settingsBtn to 1f, liveBtn to 1f, bugBtn to 1f, halves(volBtn, muteAllBtn) to 1f, micBtn to 1f, videoBtn to 2f)) {
             panel.addView(gap(), LinearLayout.LayoutParams(1, dp(6)))
             panel.addView(b, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, weight))
         }
@@ -207,6 +221,8 @@ class MainActivity : Activity(), ConnectChecker {
         videoBtn.setOn(videoOn)
         micBtn.text = if (videoOn) "MIC OFF" else if (micMuted) "MIC MUTED" else "MIC ON"
         micBtn.setOn(!videoOn && !micMuted)
+        muteAllBtn.text = if (allMuted) "ALL MUTED" else "MUTE ALL"
+        muteAllBtn.background = box(if (allMuted) RED else DARK, if (allMuted) Color.WHITE else NEON)
         val live = stream?.isStreaming == true
         liveBtn.text = if (live) "END" else if (starting) "STARTING…" else "GO LIVE"
         liveBtn.background = box(if (live) RED else if (starting) GOLD else GREEN, Color.WHITE, 14)
@@ -345,13 +361,13 @@ class MainActivity : Activity(), ConnectChecker {
             videoOn = true
             val sound = VideoAudioSource(file)
             videoSound = sound
-            swapSound(MeteredAudio(sound).apply { gain = prefs.adVol / 100f })
+            swapSound(MeteredAudio(sound).apply { gain = gainNow() })
         } else {
             videoOn = false
             videoSound = null
             stream?.let { s ->
                 val mic = MicrophoneSource()
-                swapSound(MeteredAudio(mic).apply { gain = prefs.micVol / 100f })
+                swapSound(MeteredAudio(mic).apply { gain = gainNow() })
                 if (micMuted) mic.mute()
                 applyMic()
                 applyGain()
@@ -446,8 +462,30 @@ class MainActivity : Activity(), ConnectChecker {
         }
     }
 
+    private fun gainNow() = if (allMuted) 0f else (if (videoOn) prefs.adVol else prefs.micVol) / 100f
+
     private fun applyGain() {
-        (stream?.audioSource as? MeteredAudio)?.gain = (if (videoOn) prefs.adVol else prefs.micVol) / 100f
+        (stream?.audioSource as? MeteredAudio)?.gain = gainNow()
+    }
+
+    /** Silences everything that goes out, mic and commercial, until pressed again */
+    private fun toggleMuteAll() {
+        allMuted = !allMuted
+        applyGain()
+        refreshButtons()
+    }
+
+    private fun onExitPressed() {
+        val live = stream?.isStreaming == true
+        AlertDialog.Builder(this)
+            .setTitle("Exit BGSN Stream?")
+            .setMessage(if (live) "This ends the live stream." else null)
+            .setPositiveButton(if (live) "END AND EXIT" else "EXIT") { _, _ ->
+                if (stream?.isStreaming == true) endStream()
+                finishAndRemoveTask()
+            }
+            .setNegativeButton("CANCEL", null)
+            .show()
     }
 
     private fun hideAdjust() {
