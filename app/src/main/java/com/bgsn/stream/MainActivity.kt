@@ -714,7 +714,6 @@ class MainActivity : Activity(), ConnectChecker {
     /** Opens the chosen camera and sets its zoom; tried a few times because the camera opens in the background */
     private fun applyCamera() {
         ui.removeCallbacksAndMessages(CAMERA_TOKEN)
-        ui.removeCallbacksAndMessages(FOCUS_TOKEN)
         val v = currentCamera() ?: return
         for (delay in longArrayOf(0, 500, 1200, 2500)) ui.postAtTime({
             val cam = stream?.videoSource as? Camera2Source
