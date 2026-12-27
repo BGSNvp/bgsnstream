@@ -52,6 +52,10 @@ class GcSync(private val prefs: Prefs, private val onGameChanged: () -> Unit) {
     /** One check; returns how long to wait before the next */
     private fun once(): Long {
         if (!prefs.gcSync) { status = ""; lastSent = null; return 3000 }
+        // A hand-picked Basketball or Football game is never switched away; sync waits for Baseball or Softball
+        if (prefs.game != "baseball" && prefs.game != "softball") {
+            status = "GC: paused while GAME is ${prefs.game.uppercase()}"; lastSent = null; return 5000
+        }
         val event = eventId(prefs.gcGameUrl) ?: run { status = "GC: paste the GameChanger game link in SETTINGS"; return 5000 }
         if (prefs.fbRefresh.isEmpty()) { status = "GC: sign in with your BGSN controller email in SETTINGS"; return 5000 }
 
