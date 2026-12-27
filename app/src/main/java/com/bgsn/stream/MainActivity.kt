@@ -615,7 +615,7 @@ class MainActivity : Activity(), ConnectChecker {
                     prefs.ytBroadcastId = event.broadcastId
                     runOnUiThread {
                         starting = false
-                        if (isDestroyed) return@runOnUiThread
+                        if (isDestroyed) return@runOnUiThread YouTube.endEventLater(this, prefs)
                         startStreaming(event.url)
                         event.warning?.let { alert("Ads", it) }
                     }
