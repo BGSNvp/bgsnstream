@@ -14,8 +14,10 @@ android {
         applicationId = "com.bgsn.stream"
         minSdk = 29
         targetSdk = 35
-        versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
-        versionName = "1.0.${System.getenv("GITHUB_RUN_NUMBER") ?: "0"}"
+        // +10 keeps GitHub builds above the test builds already handed out (up to 48)
+        val build = (System.getenv("GITHUB_RUN_NUMBER") ?: "-9").toInt() + 10
+        versionCode = build
+        versionName = "1.0.$build"
     }
 
     signingConfigs {
