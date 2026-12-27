@@ -82,7 +82,7 @@ class SettingsActivity : Activity() {
         }
 
         card(GAME_BLUE, 0xFF0D1A33.toInt()) {
-            section("GAME", "Tickers come from this game's BGSN controller. The BGSN scorebug shows this game too. With GAMECHANGER → BGSN on, it switches to Baseball or Softball by itself to match the GameChanger game.")
+            section("GAME", "Tickers come from this game's BGSN controller. The BGSN scorebug shows this game too. With GAMECHANGER → BGSN on, Baseball and Softball switch by themselves to match the GameChanger game. Basketball and Football stay as picked.")
             choice(listOf("baseball" to "BASEBALL", "softball" to "SOFTBALL", "basketball" to "BASKETBALL", "football" to "FOOTBALL"), prefs.game) { prefs.game = it }
 
             section("SCOREBUG", "BGSN: scored from another phone with your BGSN controller. GameChanger: paste the scorebug overlay link.")

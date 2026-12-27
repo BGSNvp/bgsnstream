@@ -49,9 +49,18 @@ class GcSync(private val prefs: Prefs, private val onGameChanged: () -> Unit) {
         }
     }
 
+    private fun pausedForGame(): Boolean {
+        val picked = prefs.game
+        if (picked == "baseball" || picked == "softball") return false
+        status = "GC: paused while GAME is ${picked.uppercase()}"; lastSent = null
+        return true
+    }
+
     /** One check; returns how long to wait before the next */
     private fun once(): Long {
         if (!prefs.gcSync) { status = ""; lastSent = null; return 3000 }
+        // A hand-picked Basketball or Football game is never switched away; sync waits for Baseball or Softball
+        if (pausedForGame()) return 5000
         val event = eventId(prefs.gcGameUrl) ?: run { status = "GC: paste the GameChanger game link in SETTINGS"; return 5000 }
         if (prefs.fbRefresh.isEmpty()) { status = "GC: sign in with your BGSN controller email in SETTINGS"; return 5000 }
 
@@ -65,6 +74,8 @@ class GcSync(private val prefs: Prefs, private val onGameChanged: () -> Unit) {
         // GAME follows the GameChanger game, so baseball never lands on the softball scoreboard (or the reverse)
         val game = json.optString("sport")
         if (game != "baseball" && game != "softball") { status = "GC: only baseball and softball games can be copied"; return 10_000 }
+        // Checked again here: GAME may have been switched to Basketball or Football during the fetch
+        if (pausedForGame()) return 5000
         if (prefs.game != game) { prefs.game = game; onGameChanged() }
         val fields = toBgsn(json) ?: run { status = "GC: no live count for this game yet"; return 10_000 }
         val stale = json.optJSONObject("meta")?.optBoolean("is_stale") == true
