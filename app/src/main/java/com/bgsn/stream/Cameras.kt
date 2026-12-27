@@ -10,7 +10,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** One CAMERA button choice: a camera the phone lets apps open, at a zoom that picks one of its lenses */
-data class CamView(val id: String, val zoom: Float, val label: String, val main: Boolean = false) {
+data class CamView(val id: String, val zoom: Float, val label: String, val main: Boolean = false, val front: Boolean = false) {
     val key get() = "$id@$zoom"
 }
 
@@ -77,7 +77,7 @@ object Cameras {
                 .distinctBy { it.label }
                 .forEach { out += it }
         }
-        infos.filter { it.front }.forEachIndexed { i, f -> out += CamView(f.id, 1f, if (i == 0) "FRONT" else "FRONT ${i + 1}") }
+        infos.filter { it.front }.forEachIndexed { i, f -> out += CamView(f.id, 1f, if (i == 0) "FRONT" else "FRONT ${i + 1}", front = true) }
         return out
     }
 

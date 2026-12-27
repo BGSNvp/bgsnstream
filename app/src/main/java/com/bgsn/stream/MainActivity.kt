@@ -50,6 +50,7 @@ import com.pedro.common.StreamingStatsReport
 import com.pedro.encoder.input.gl.render.filters.`object`.SurfaceFilterRender
 import com.pedro.encoder.input.sources.audio.MicrophoneSource
 import com.pedro.encoder.input.sources.video.Camera2Source
+import com.pedro.encoder.input.video.CameraHelper
 import com.pedro.library.generic.GenericStream
 import java.util.Locale
 
@@ -715,10 +716,17 @@ class MainActivity : Activity(), ConnectChecker {
     private fun applyCamera() {
         ui.removeCallbacksAndMessages(CAMERA_TOKEN)
         val v = currentCamera() ?: return
-        for (delay in longArrayOf(0, 500, 1200, 2500)) ui.postAtTime({
+        // The library picks frame rates for the side the camera was on before; after a front/back change, open once more
+        var reopen = false
+        for (delay in longArrayOf(0, 500, 1200, 2500, 4000)) ui.postAtTime({
             val cam = stream?.videoSource as? Camera2Source
-            if (cam != null && cam.isRunning()) {
-                if (cam.getCurrentCameraId() != v.id) cam.openCameraId(v.id) else cam.setZoom(v.zoom)
+            if (cam != null && cam.isRunning()) when {
+                cam.getCurrentCameraId() != v.id -> {
+                    reopen = (cam.getCameraFacing() == CameraHelper.Facing.FRONT) != v.front
+                    cam.openCameraId(v.id)
+                }
+                reopen -> { reopen = false; cam.openCameraId(v.id) }
+                else -> cam.setZoom(v.zoom)
             }
         }, CAMERA_TOKEN, SystemClock.uptimeMillis() + delay)
     }
