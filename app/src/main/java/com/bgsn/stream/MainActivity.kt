@@ -11,6 +11,10 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Matrix
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
+import android.hardware.camera2.CaptureRequest
+import android.hardware.camera2.params.MeteringRectangle
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.net.Uri
@@ -66,6 +70,9 @@ class MainActivity : Activity(), ConnectChecker {
     private lateinit var muteAllBtn: Button
     private lateinit var meter: MeterView
     private lateinit var videoBtn: Button
+    private lateinit var cameraBtn: Button
+    private var cameras: List<CamView> = emptyList()
+    private var pinched = false
     private var adjustPanel: View? = null
 
     private val ui = Handler(Looper.getMainLooper())
@@ -157,6 +164,7 @@ class MainActivity : Activity(), ConnectChecker {
         volBtn = bigButton("VOLUME", 14f) { showVolume() }.apply { setPadding(dp(4), dp(4), dp(4), dp(4)) }
         muteAllBtn = bigButton("MUTE ALL", 14f) { toggleMuteAll() }.apply { setPadding(dp(4), dp(4), dp(4), dp(4)) }
         videoBtn = bigButton("COMMERCIAL", 15f) { toggleVideo() }
+        cameraBtn = bigButton("CAMERA", 14f) { nextCamera() }.apply { setPadding(dp(4), dp(4), dp(4), dp(4)) }
         val settingsBtn = bigButton("SETTINGS", 15f) {
             if (stream?.isStreaming == true) toast("End the stream to change settings")
             else {
@@ -173,7 +181,7 @@ class MainActivity : Activity(), ConnectChecker {
         }
         panel.addView(halves(statusText, exitBtn), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)))
         // Top to bottom; COMMERCIAL gets double height
-        for ((b, weight) in listOf(settingsBtn to 1f, liveBtn to 1f, bugBtn to 1f, halves(volBtn, muteAllBtn) to 1f, micBtn to 1f, videoBtn to 2f)) {
+        for ((b, weight) in listOf(settingsBtn to 1f, liveBtn to 1f, bugBtn to 1f, cameraBtn to 1f, halves(volBtn, muteAllBtn) to 1f, micBtn to 1f, videoBtn to 2f)) {
             panel.addView(gap(), LinearLayout.LayoutParams(1, dp(6)))
             panel.addView(b, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, weight))
         }
@@ -223,6 +231,7 @@ class MainActivity : Activity(), ConnectChecker {
         micBtn.setOn(!videoOn && !micMuted)
         muteAllBtn.text = if (allMuted) "ALL MUTED" else "MUTE ALL"
         muteAllBtn.background = box(if (allMuted) RED else DARK, if (allMuted) Color.WHITE else NEON)
+        cameraBtn.text = "CAMERA: ${currentCamera()?.label ?: "BACK"}"
         val live = stream?.isStreaming == true
         liveBtn.text = if (live) "END" else if (starting) "STARTING…" else "GO LIVE"
         liveBtn.background = box(if (live) RED else if (starting) GOLD else GREEN, Color.WHITE, 14)
@@ -531,6 +540,7 @@ class MainActivity : Activity(), ConnectChecker {
         if (!ok) toast(cantMessage())
         preparedQuality = quality()
         prepared = ok
+        cameras = Cameras.list(this, h * 16 / 9, h)
         return ok
     }
 
@@ -544,6 +554,7 @@ class MainActivity : Activity(), ConnectChecker {
         val s = stream ?: return
         if (!surfaceReady || s.isOnPreview) return
         s.startPreview(preview)
+        applyCamera()
         s.getGlInterface().setPreviewResolution(preview.width, preview.height)
         // Overlay layer covers the whole 1920x1080 picture, on top of the camera
         val filter = SurfaceFilterRender()
@@ -688,13 +699,73 @@ class MainActivity : Activity(), ConnectChecker {
         refreshButtons()
     }
 
+    // ───────────────────────── Camera choice ─────────────────────────
+
+    private fun currentCamera(): CamView? = cameras.firstOrNull { it.key == prefs.camera } ?: cameras.firstOrNull { it.main } ?: cameras.firstOrNull()
+
+    private fun nextCamera() {
+        if (cameras.size < 2) return toast("This phone lets apps use only one camera")
+        val i = cameras.indexOf(currentCamera())
+        prefs.camera = cameras[(i + 1) % cameras.size].key
+        applyCamera()
+        refreshButtons()
+    }
+
+    /** Opens the chosen camera and sets its zoom; tried a few times because the camera opens in the background */
+    private fun applyCamera() {
+        ui.removeCallbacksAndMessages(CAMERA_TOKEN)
+        val v = currentCamera() ?: return
+        // The library picks frame rates for the side the camera was on before; after a front/back change, open once more
+        var reopen = false
+        for (delay in longArrayOf(0, 500, 1200, 2500, 4000)) ui.postAtTime({
+            val cam = stream?.videoSource as? Camera2Source
+            if (cam != null && cam.isRunning()) when {
+                cam.getCurrentCameraId() != v.id -> {
+                    reopen = isFront(cam.getCurrentCameraId()) != v.front
+                    cam.openCameraId(v.id)
+                }
+                reopen -> { reopen = false; cam.openCameraId(v.id) }
+                else -> cam.setZoom(v.zoom)
+            }
+        }, CAMERA_TOKEN, SystemClock.uptimeMillis() + delay)
+    }
+
+    private fun isFront(id: String) = try {
+        getSystemService(CameraManager::class.java).getCameraCharacteristics(id)
+            .get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_FRONT
+    } catch (e: Exception) { false }
+
     // ───────────────────────── Camera touch: pinch to zoom, tap to focus ─────────────────────────
 
     private fun onPreviewTouch(v: View, e: MotionEvent): Boolean {
         val cam = stream?.videoSource as? Camera2Source ?: return false
-        if (e.pointerCount > 1) cam.setZoom(e)
-        else if (e.action == MotionEvent.ACTION_UP) cam.tapToFocus(v, e)
+        if (e.actionMasked == MotionEvent.ACTION_DOWN) pinched = false
+        if (e.pointerCount > 1) { pinched = true; ui.removeCallbacksAndMessages(CAMERA_TOKEN); cam.setZoom(e) }
+        else if (e.actionMasked == MotionEvent.ACTION_UP && !pinched && cam.tapToFocus(v, e)) {
+            // A tap focuses on one spot; after a few seconds focus follows the action again
+            ui.removeCallbacksAndMessages(FOCUS_TOKEN)
+            ui.postAtTime({ followFocus() }, FOCUS_TOKEN, SystemClock.uptimeMillis() + REFOCUS_MS)
+        }
         return true
+    }
+
+    private fun followFocus() {
+        val cam = stream?.videoSource as? Camera2Source ?: return
+        if (!cam.isRunning()) return
+        val modes = try {
+            getSystemService(CameraManager::class.java).getCameraCharacteristics(cam.getCurrentCameraId())
+                .get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES)
+        } catch (e: Exception) { null } ?: return
+        val mode = when {
+            CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO in modes -> CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO
+            CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE in modes -> CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE
+            else -> return
+        }
+        cam.setCustomRequest {
+            it.set(CaptureRequest.CONTROL_AF_REGIONS, arrayOf(MeteringRectangle(0, 0, 0, 0, MeteringRectangle.METERING_WEIGHT_DONT_CARE)))
+            it.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_IDLE)
+            it.set(CaptureRequest.CONTROL_AF_MODE, mode)
+        }
     }
 
     // ───────────────────────── Lifecycle ─────────────────────────
@@ -781,6 +852,9 @@ class MainActivity : Activity(), ConnectChecker {
         const val PANEL_DP = 190
         const val METER_DP = 30
         const val AUDIO_BPS = 128_000
+        const val REFOCUS_MS = 5000L
+        val CAMERA_TOKEN = Any()
+        val FOCUS_TOKEN = Any()
         const val FRAME_URL = "https://appassets.androidplatform.net/assets/frame.html"
         const val TOP_URL = "$FRAME_URL#top"
 
