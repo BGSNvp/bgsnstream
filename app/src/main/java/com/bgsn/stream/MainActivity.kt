@@ -50,7 +50,6 @@ import com.pedro.common.StreamingStatsReport
 import com.pedro.encoder.input.gl.render.filters.`object`.SurfaceFilterRender
 import com.pedro.encoder.input.sources.audio.MicrophoneSource
 import com.pedro.encoder.input.sources.video.Camera2Source
-import com.pedro.encoder.input.video.CameraHelper
 import com.pedro.library.generic.GenericStream
 import java.util.Locale
 
@@ -722,7 +721,7 @@ class MainActivity : Activity(), ConnectChecker {
             val cam = stream?.videoSource as? Camera2Source
             if (cam != null && cam.isRunning()) when {
                 cam.getCurrentCameraId() != v.id -> {
-                    reopen = (cam.getCameraFacing() == CameraHelper.Facing.FRONT) != v.front
+                    reopen = isFront(cam.getCurrentCameraId()) != v.front
                     cam.openCameraId(v.id)
                 }
                 reopen -> { reopen = false; cam.openCameraId(v.id) }
@@ -730,6 +729,11 @@ class MainActivity : Activity(), ConnectChecker {
             }
         }, CAMERA_TOKEN, SystemClock.uptimeMillis() + delay)
     }
+
+    private fun isFront(id: String) = try {
+        getSystemService(CameraManager::class.java).getCameraCharacteristics(id)
+            .get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_FRONT
+    } catch (e: Exception) { false }
 
     // ───────────────────────── Camera touch: pinch to zoom, tap to focus ─────────────────────────
 
